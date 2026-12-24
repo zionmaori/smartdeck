@@ -119,6 +119,16 @@ template:
           precip: "{{ fc['weather.forecast_home'].forecast[0].precipitation | default('') }}"            # mm (Met.no gives this one)
 ```
 
+## Updating the panel
+
+```powershell
+python deckgen.py flash                  # over Wi-Fi
+python deckgen.py flash --device COM5    # over USB (hold BOOT, tap RST, release BOOT first)
+```
+
+`flash` builds `deck.yaml`, compiles with the project's own ESPHome (`.venv`), asks the panel to show its "System
+update" screen, and uploads. If the build or compile fails, nothing is sent to the panel.
+
 ## The PC agent
 
 `pc_agent.py` is a small HTTP server on your computer (port 8765) that the panel talks to directly, not through Home

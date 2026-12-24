@@ -554,28 +554,19 @@ def pc_actions(spec, n, hint="") -> list:
     }}]
 
 
+# "System update" screen. It is drawn by the normal main loop BEFORE the upload starts (deckgen.py flash asks the PC
+# agent, the panel sees it on its next poll). Never draw from the ota: triggers - they run inside the updater, on its
+# small stack, while flash is being written: that crashed the panel and killed the update (2026-12-25).
 OTA_SHOW = (
-    "lv_obj_set_hidden(id(ota_ov), false); lv_obj_move_foreground(id(ota_ov));\n"
     "lv_label_set_text(id(ota_title), \"System update\");\n"
     "lv_label_set_text(id(ota_sub), \"Installing the new version - don't unplug the panel\");\n"
     "lv_obj_set_style_text_color(id(ota_icon), lv_color_hex(0x2DD4BF), 0);\n"
-    "lv_bar_set_value(id(ota_bar), 0, LV_ANIM_OFF); lv_label_set_text(id(ota_pct), \"0%\");\n"
-    "id(backlight_pwm).set_level(std::max(0.5f, id(screen_bri) / 100.0f));   // screen on, even from the screensaver\n"
-    "lv_obj_invalidate(lv_layer_top()); lv_refr_now(nullptr);\n")
-OTA_PROGRESS = (
-    "lv_bar_set_value(id(ota_bar), (int) x, LV_ANIM_OFF);\n"
-    "lv_label_set_text(id(ota_pct), str_sprintf(\"%d%%\", (int) x).c_str());\n"
-    "lv_refr_now(nullptr);   // the loop is busy receiving: draw now\n")
-OTA_END = (
-    "lv_bar_set_value(id(ota_bar), 100, LV_ANIM_OFF); lv_label_set_text(id(ota_pct), \"100%\");\n"
-    "lv_label_set_text(id(ota_title), \"Update installed\");\n"
-    "lv_label_set_text(id(ota_sub), \"Restarting...\");\n"
-    "lv_refr_now(nullptr);\n")
-OTA_ERROR = (
-    "lv_label_set_text(id(ota_title), \"Update failed\");\n"
-    "lv_label_set_text(id(ota_sub), \"Nothing changed - the panel keeps running the current version\");\n"
-    "lv_obj_set_style_text_color(id(ota_icon), lv_color_hex(0xF87171), 0);\n"
-    "lv_refr_now(nullptr);\n")
+    "lv_obj_move_foreground(id(ota_ov)); lv_obj_set_hidden(id(ota_ov), false);\n"
+    "auto c = id(backlight).turn_on(); c.set_brightness(std::max(0.5f, id(screen_bri) / 100.0f)); c.perform();\n")
+OTA_ERROR = (   # only sets text: the main loop draws it once the updater has let go
+    "lv_label_set_text(id(ota_title), \"Update interrupted\");\n"
+    "lv_label_set_text(id(ota_sub), \"The panel keeps running the current version\");\n"
+    "lv_obj_set_style_text_color(id(ota_icon), lv_color_hex(0xF87171), 0);\n")
 
 
 def actions_for(spec, ent, hd_url=None) -> list:
@@ -1074,7 +1065,9 @@ def cmd_build(a):
                     "platform": "homeassistant", "id": f"ha_{n}_cur", "entity_id": ent,
                     "attribute": "current_temperature", "internal": True,
                     "on_value": [lbl_update(f"tile_{n}_state",
-                                            "return deck_bidi(deck_pretty(id(ha_" + str(n) + ").state)) + \" · \" + deck_number(x, \"°\");")],
+                                            f"std::string m = deck_bidi(deck_pretty(id(ha_{n}).state));\n"
+                                            "if (deck_unavailable(x) || x == \"None\") return m;   // this AC reports no room temperature\n"
+                                            "return m + \" · \" + deck_number(x, \"°\");")],
                 })
 
         for w in widgets:   # fixed-size tiles in a wrapping flow (screens scroll if they're full)
@@ -1932,7 +1925,7 @@ def cmd_build(a):
                         ]}}
 
     def ota_screen():
-        """Full-screen 'System update' while new firmware is being installed (shown by the ota triggers)."""
+        """Full-screen 'System update' while new firmware is being installed (see OTA_SHOW)."""
         return {"obj": {"id": "ota_ov", "hidden": True, "width": Raw("100%"), "height": Raw("100%"), "radius": 0, "border_width": 0,
                         "bg_color": Raw("0x05070C"), "bg_opa": "COVER", "text_color": Raw(C_TEXT), "scrollable": False,
                         "scrollbar_mode": "OFF", "clickable": True,
@@ -1943,11 +1936,6 @@ def cmd_build(a):
                             {"label": {"id": "ota_sub", "text": "Installing the new version - don't unplug the panel",
                                        "text_font": "font_md", "text_color": Raw(C_MUTED), "align": "CENTER", "y": 0,
                                        "width": 1100, "text_align": "CENTER", "long_mode": "WRAP"}},
-                            {"bar": {"id": "ota_bar", "align": "CENTER", "y": 80, "width": 720, "height": 14, "radius": 7,
-                                     "min_value": 0, "max_value": 100, "value": 0,
-                                     "bg_color": Raw("0xFFFFFF"), "bg_opa": "10%",
-                                     "indicator": {"bg_color": Raw(C_TEAL), "bg_opa": "COVER", "radius": 7}}},
-                            {"label": {"id": "ota_pct", "text": "0%", "text_font": "font_lg", "align": "CENTER", "y": 130}},
                             {"label": {"text": "The panel restarts by itself when it's done", "text_font": "font_sm",
                                        "text_color": Raw("0x4B5563"), "align": "BOTTOM_MID", "y": -30}}]}}
 
@@ -2579,6 +2567,7 @@ def cmd_build(a):
             "    }\n"
             "  }\n"
             "}\n") + jm_vals + (
+            "if (doc[\"up\"] | 0) id(ota_show)->execute();   // deckgen.py flash is about to upload\n"
             "{ JsonObject md = doc[\"md\"].as<JsonObject>();\n"
             "  if (!md.isNull()) {\n"
             "    int a = md[\"a\"] | 0; JsonArray mn = md[\"n\"].as<JsonArray>();\n"
@@ -2703,15 +2692,15 @@ def cmd_build(a):
             "    lv_obj_remove_local_style_prop(btn[i], LV_STYLE_BORDER_COLOR, 0);\n"
             "    lv_obj_remove_local_style_prop(btn[i], LV_STYLE_BORDER_OPA, 0);\n"
             "    lv_obj_set_size(chip[i], cs, cs); lv_obj_set_style_radius(chip[i], cs / 2, 0);\n"
-            "    lv_obj_align(chip[i], LV_ALIGN_CENTER, 0, -total / 2 + cs / 2);\n"
+            f"    lv_obj_align(chip[i], LV_ALIGN_CENTER, 0, -total / 2 + cs / 2{' - 8' if desk else ''});\n"
             "    lv_obj_set_style_text_font(ic[i], brand ? bfont : ifont, 0);\n"
             "    lv_obj_set_style_text_font(nm[i], nfont, 0);\n"
             f"    lv_obj_set_size(nm[i], lv_pct(100), {'name_h' if desk else 'LV_SIZE_CONTENT'}); lv_obj_set_style_text_align(nm[i], LV_TEXT_ALIGN_CENTER, 0);\n"
-            "    lv_obj_align(nm[i], LV_ALIGN_CENTER, 0, total / 2 - name_h / 2);\n"
+            f"    lv_obj_align(nm[i], LV_ALIGN_CENTER, 0, total / 2 - name_h / 2{' - 8' if desk else ''});\n"
             "    lv_label_set_text(nm[i], o[\"n\"] | \"\");\n"
-            "    lv_obj_set_style_text_font(sb[i], id(font_xs)->get_lv_font(), 0);\n"
+            f"    lv_obj_set_style_text_font(sb[i], id({'font_t14' if desk else 'font_xs'})->get_lv_font(), 0);\n"
             "    lv_obj_set_size(sb[i], lv_pct(100), LV_SIZE_CONTENT); lv_obj_set_style_text_align(sb[i], LV_TEXT_ALIGN_CENTER, 0);\n"
-            "    lv_obj_align(sb[i], LV_ALIGN_BOTTOM_MID, 0, 6);\n"
+            f"    lv_obj_align(sb[i], LV_ALIGN_BOTTOM_MID, 0, {8 if desk else 6});\n"
             "    lv_label_set_text(sb[i], id(pc_sub)[i].c_str());\n"
             "  } else {   // widget: live value in the name label, caption in the sub label\n"
             "    lv_obj_set_height(bar[i], gh - 36); lv_obj_set_hidden(bar[i], false);\n"
@@ -2824,6 +2813,7 @@ def cmd_build(a):
             " delete r;\n"
             "}\n")
         return [
+            {"id": "ota_show", "then": [{"lambda": OTA_SHOW}]},
             {"id": "pc_conn_show", "then": [{"lambda": 'bool ok = id(pc_err).empty() && id(pc_ok_ms) != 0;\n{ std::string nm = deck_pc_name(id(pc_sel)); lv_label_set_text(id(pc_addr), ((nm.empty() ? std::string("Agent") : nm) + " at " + deck_net_base.substr(7)).c_str()); }\nlv_label_set_text(id(pc_state), ok ? "Connected" : id(pc_trying) ? "Connecting..." : "Not connected");\nlv_obj_set_style_text_color(id(pc_state), lv_color_hex(ok ? 0x34D399 : id(pc_trying) ? 0xFBBF24 : 0xF87171), 0);\nstd::string why;\nif (!wifi::global_wifi_component->is_connected()) why = "The panel itself is not connected to Wi-Fi.";\nelse if (ok) why = str_sprintf("The SmartDeck agent on your PC answered %u s ago.", (unsigned) ((millis() - id(pc_ok_ms)) / 1000));\nelse if (id(pc_trying)) why = "Trying to reach the agent...";\nelse why = id(pc_err).empty() ? std::string("No reply from the PC yet.") : id(pc_err);\nif (!ok) {\n  uint32_t h = deck_net_heard_ms;\n  if (h) why += str_sprintf("\\n\\nThe PC last announced itself %u s ago at %s.", (unsigned) ((millis() - h) / 1000),\n                           deck_net_ip_str(deck_net_found_ip).c_str());\n  else why += "\\n\\nThe PC hasn\'t announced itself on the network. Is the agent running on the PC? "\n              "(it broadcasts its address every 5 s, so a new IP is picked up automatically)";\n}\nlv_label_set_text(id(pc_why), why.c_str());\n'}]},
             *([{"id": "jm_open", "then": [
                 {"lambda": "for (auto *o : {" + ", ".join(f"id({x})" for x in popup_ids) + "}) lv_obj_set_hidden(o, true);\n"
@@ -3082,10 +3072,7 @@ def cmd_build(a):
                 # (HA dot is set by the 3s interval: client connect/disconnect events also fire for
                 #  `esphome logs` / dashboard clients, which turned the dot red while HA was still connected)
         "ota": [{"platform": "esphome", "password": Secret("ota_password"),
-                 "on_begin": [{"lambda": OTA_SHOW}],
-                 "on_progress": [{"lambda": OTA_PROGRESS}],
-                 "on_end": [{"lambda": OTA_END}],
-                 "on_error": [{"lambda": OTA_ERROR}, {"delay": "6s"}, {"lvgl.widget.hide": "ota_ov"}]}],
+                 "on_error": [{"lambda": OTA_ERROR}, {"delay": "30s"}, {"lvgl.widget.hide": "ota_ov"}]}],
         # internet time so the clock works even before Home Assistant is connected; HA time as a backup
         "time": [{"platform": "sntp", "id": "ha_time", "timezone": cfg.get("timezone", "Asia/Jerusalem"),
                   "on_time": [{"seconds": 0, "minutes": "/1", "then": [{"script.execute": "update_clock"}]}],
@@ -3241,6 +3228,9 @@ def cmd_build(a):
                 "then": [{"script.execute": "pc_fetch"}]}}]}] if pc_dynamic else []),
             {"interval": "1s", "then": [{"lambda":
                 "deck_loop_beat++;\n"
+                "{ static int shown = 0;   // no update came: don't stay on the update screen\n"
+                "  if (lv_obj_has_flag(id(ota_ov), LV_OBJ_FLAG_HIDDEN)) shown = 0;\n"
+                "  else if (++shown > 180) { shown = 0; lv_obj_set_hidden(id(ota_ov), true); } }\n"
                 "uint32_t idle = lv_display_get_inactive_time(NULL) / 1000;\n"
                 "if (id(screen_state) == 0 && id(dim_after) > 0 && idle >= (uint32_t) id(dim_after)) {\n"
                 f"  id(screen_state) = 1; auto c = id(backlight).turn_on(); c.set_brightness({int(idle.get('dim_brightness', 15)) / 100:.2f}f); c.perform();\n"
@@ -3564,6 +3554,31 @@ def cmd_preview(a):
         print("  ", f.name)
 
 
+def cmd_flash(a):
+    """build + compile + 'System update' screen on the panel + upload, with the project's own ESPHome (.venv)."""
+    import subprocess
+    bin_dir, ext = (".venv/Scripts", ".exe") if sys.platform == "win32" else (".venv/bin", "")
+    tool = lambda n, fallback: str(HERE / bin_dir / (n + ext)) if (HERE / bin_dir / (n + ext)).exists() else fallback
+    py, esp = tool("python", sys.executable), tool("esphome", "esphome")
+    cfg = yaml.safe_load(deck_file().read_text(encoding="utf-8")) or {}
+    name = cfg.get("name", "smartdeck")
+    target, dev = f"{name}.yaml", a.device or f"{name}.local"
+    for cmd in ([py, str(HERE / "deckgen.py"), "build"], [esp, "compile", target]):
+        if subprocess.run(cmd, cwd=HERE).returncode:
+            sys.exit(f"Stopped: {' '.join(cmd[1:])} failed (see above). Nothing was sent to the panel.")
+    if not re.match(r"(?i)com\d+$|/dev/", dev):      # over Wi-Fi: let the panel show its update screen first
+        port = int((cfg.get("pc") or {}).get("port", 8765))
+        try:
+            req = urllib.request.Request(f"http://127.0.0.1:{port}/panel/updating", data=b"{}", method="POST")
+            with urllib.request.urlopen(req, timeout=20) as r:
+                shown = json.load(r).get("shown")
+        except (OSError, ValueError):
+            shown = False
+        print("The panel shows its update screen." if shown else
+              "The panel didn't confirm its update screen (agent or panel busy) - updating anyway.")
+    sys.exit(subprocess.run([esp, "upload", target, "--device", dev], cwd=HERE).returncode)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -3577,10 +3592,12 @@ def main():
     i.add_argument("--by-area", action="store_true", help="ignore dashboard cards, make one page per HA area")
     i.add_argument("--overwrite", action="store_true", help="reset all settings in deck.yaml, not just pages")
     sub.add_parser("build", help="generate the ESPHome YAML from deck.yaml")
+    fl = sub.add_parser("flash", help="build, compile and install on the panel (Wi-Fi, or --device COM5 for USB)")
+    fl.add_argument("--device", help="COM port for USB, or the panel's address (default: <name>.local)")
     pv = sub.add_parser("preview", help="render deck.yaml as 1280x800 HTML pages (live states with --url/--token)")
     pv.add_argument("--url"); pv.add_argument("--token"); pv.add_argument("--states", help="states JSON (testing)")
     a = ap.parse_args()
-    {"import": cmd_import, "build": cmd_build, "preview": cmd_preview}[a.cmd](a)
+    {"import": cmd_import, "build": cmd_build, "flash": cmd_flash, "preview": cmd_preview}[a.cmd](a)
 
 
 if __name__ == "__main__":

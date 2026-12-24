@@ -258,6 +258,24 @@ def _pretty_app(exe: str, path: str) -> str:
     return APP_NAMES.get(exe) or (exe[:-4] if exe.endswith(".exe") else exe).capitalize()
 
 
+_upd = {"ask": False}
+
+
+def ask_update_screen(wait: float = 14) -> bool:
+    """The panel picks this up on its next poll; True once it has (plus a moment to draw it)."""
+    global _np_ver
+    with _np_lock:
+        _upd["ask"] = True
+        _np_ver += 1
+    end = time.monotonic() + wait
+    while _upd["ask"] and time.monotonic() < end:
+        time.sleep(0.1)
+    shown, _upd["ask"] = not _upd["ask"], False
+    if shown:
+        time.sleep(1.5)
+    return shown
+
+
 def pin_mode(pin):
     """Panel mode bar: None = Default (switch by the app in front), 0 = Work, 1 = Game (stay until Default)."""
     global _np_ver
@@ -1167,6 +1185,8 @@ class Handler(BaseHTTPRequestHandler):
                 if _jm:
                     out["jm"] = dict(_jm)
                 out["air"] = dict(_air)
+                if _upd["ask"]:                                 # deckgen.py flash: show the update screen (once)
+                    out["up"] = 1
                 out["sbr"] = sound_state()
                 out["md"] = {"n": [m["name"] for m in layout_modes(load_layout())], "a": _mode["i"],
                              "p": int(_mode["pin"] is not None),
@@ -1177,7 +1197,10 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if not v_ok:
                 out.update(panel_layout())                      # tiles/theme/playlists only when they changed
-            return self._reply(200, out)
+            self._reply(200, out)
+            if out.get("up"):
+                _upd["ask"] = False                             # delivered
+            return
         # ---- editor (this PC only)
         if not self._local():
             return self._reply(403, {"ok": False, "error": "the editor only works on this PC"})
@@ -1209,6 +1232,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path, _, query = self.path.partition("?")
         body = self._body()
+        if path == "/panel/updating":                           # deckgen.py flash on this PC, right before the upload
+            if not self._local():
+                return self._reply(403, {"ok": False})
+            return self._reply(200, {"ok": True, "shown": ask_update_screen()})
         if path.startswith("/run/slot/"):                       # panel: run the shortcut in slot N
             if not self._panel_ok():
                 return self._reply(401, {"ok": False, "error": "bad token"})
