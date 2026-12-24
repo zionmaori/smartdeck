@@ -1,5 +1,5 @@
-# PC agent on macOS (pc_agent.py + mac_platform.py)
+# PC agent on macOS (pc_agent.py + mac_platform.py) - run these on the Mac, not on Windows
 pyyaml
-psutil                       # PC stats widget
-pyobjc-framework-Quartz      # faster keys, Hebrew typing, media keys, lock state (optional, recommended)
-pyobjc-framework-Cocoa       # media keys, front app for modes (optional, recommended)
+psutil                                                     # PC stats widget
+pyobjc-framework-Quartz; sys_platform == "darwin"          # faster keys, Hebrew typing, media keys, lock state
+pyobjc-framework-Cocoa; sys_platform == "darwin"           # media keys, front app for modes
