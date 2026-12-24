@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-SmartDeck PC agent - runs the "pc:" tiles from deck.yaml on this Windows PC.
+SmartDeck PC agent - runs the panel's PC buttons on this computer (Windows, or macOS via mac_platform.py).
+Several computers can each run an agent; the panel's switch button picks which one it controls.
 
 The panel only sends a tile id; the agent looks the action up in deck.yaml, so a stolen
 token can only press the buttons you defined - never run arbitrary commands.
@@ -47,6 +48,9 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 IS_WIN = sys.platform == "win32"
+IS_MAC = sys.platform == "darwin"
+if IS_MAC:
+    import mac_platform as mac          # macOS versions of the Windows-only parts (keys, sound, lock, autostart...)
 
 
 def tile_id(spec) -> str:
@@ -200,6 +204,8 @@ def set_mode(i: int, why: str):
 
 def _fg_exe() -> tuple[str, str]:
     """(exe name, full path) of the app in front, lower case."""
+    if IS_MAC:
+        return mac.front_app()
     import ctypes
     from ctypes import wintypes
     u, k = ctypes.windll.user32, ctypes.windll.kernel32
@@ -253,6 +259,9 @@ def _mode_thread():
 
 
 def load_layout() -> dict:
+    if IS_MAC and not LAYOUT_FILE.exists():
+        LAYOUT_FILE.write_text(json.dumps({"version": 1, "tiles": mac.default_tiles()}, indent=1, ensure_ascii=False),
+                               encoding="utf-8")
     try:
         d = json.loads(LAYOUT_FILE.read_text(encoding="utf-8"))
         d.setdefault("version", 1)
@@ -404,6 +413,10 @@ _Loose.add_multi_constructor("!", lambda loader, suffix, node: None)
 
 def load_tiles():
     f = HERE / "deck.yaml"
+    if not f.exists():                  # an extra PC/Mac doesn't need deck.yaml: its buttons live in pc_layout.json
+        _cache.update(mtime=None, tiles={}, names={}, cfg=_cache.get("cfg") or {})
+        _cache.setdefault("cfg", {})
+        return _cache
     m = f.stat().st_mtime
     if _cache["mtime"] != m:
         cfg = yaml.load(f.read_text(encoding="utf-8"), Loader=_Loose) or {}
@@ -438,6 +451,8 @@ def load_remote_token() -> str:
 
 def pc_locked() -> bool:
     """True while this Windows session is locked (WTSQuerySessionInformation -> WTSSessionInfoEx flags)."""
+    if IS_MAC:
+        return mac.locked()
     try:
         import ctypes
         from ctypes import wintypes
@@ -457,6 +472,8 @@ def pc_locked() -> bool:
 
 
 def lock_pc() -> dict:
+    if IS_MAC:
+        return mac.lock()
     import ctypes
     ok = bool(ctypes.windll.user32.LockWorkStation())
     return {"ok": ok, "locked": ok or pc_locked()}
@@ -505,6 +522,8 @@ else:
 
 def press_combo(combo: str):
     """'ctrl+shift+m'  or a sequence 'ctrl+c, ctrl+v'."""
+    if IS_MAC:
+        return mac.press_combo(combo)
     for part in [p.strip() for p in combo.split(",") if p.strip()]:
         keys = [k.strip().lower() for k in part.split("+")]
         vks = []
@@ -519,6 +538,8 @@ def press_combo(combo: str):
 
 
 def type_text(text: str):
+    if IS_MAC:
+        return mac.type_text(text)
     ev = []
     for ch in text:
         for unit in _utf16(ch):
@@ -535,6 +556,8 @@ def _utf16(ch):
 def mic_mute(mode: str = "toggle", device: str = "") -> bool:
     """Mute/unmute a capture device system-wide (every app). device = part of its name, e.g. "Yeti";
     empty = Windows' default microphone. Returns True if the mic is now muted."""
+    if IS_MAC:
+        return mac.mic_mute(mode, device)
     if not IS_WIN:
         print(f"  (not Windows - would {mode} mic {device!r})")
         return mode != "unmute"
@@ -587,6 +610,8 @@ def default_browser_exe() -> str | None:
 
 
 def open_browser(url: str = ""):
+    if IS_MAC:
+        return mac.open_browser(url)
     if url:
         if IS_WIN:
             os.startfile(url)          # Windows opens URLs in the default browser
@@ -772,6 +797,10 @@ def _vol_thread():
 
 def set_volume(pct: int):
     """Windows master volume, 0-100 (call from any thread)."""
+    if IS_MAC:
+        mac.set_volume(pct)
+        _vol_publish(max(0, min(100, int(pct))), 0)
+        return
     import comtypes
     comtypes.CoInitialize()
     try:
@@ -895,9 +924,22 @@ def ha_entities() -> list:
     return out
 
 
+def _np_update(cur: dict):
+    global _np_ver
+    with _np_lock:
+        cur["vol"], cur["mu"] = _np.get("vol", -1), _np.get("mu", -1)
+        if cur != _np:
+            _np.clear(); _np.update(cur); _np_ver += 1
+
+
 def now_playing(fresh: bool = False) -> dict:
     """Current state; fresh=True re-reads the media session first (after a button press)."""
     global _np_ver
+    if IS_MAC:
+        if fresh:
+            _np_update(mac.now_playing())
+        with _np_lock:
+            return dict(_np)
     if fresh and _np_loop is not None:
         import asyncio
 
@@ -918,6 +960,8 @@ def now_playing(fresh: bool = False) -> dict:
 
 def music_control(cmd: str):
     """play_pause / next / prev on the current media session; media keys if WinRT isn't available."""
+    if IS_MAC:
+        return mac.music_control(cmd)
     import asyncio
     key = {"play_pause": "play_pause", "next": "next", "prev": "prev"}[cmd]
 
@@ -950,6 +994,11 @@ def ytm_url(url: str) -> str:
 
 def speaker_mute(mode: str = "toggle") -> bool:
     """Mute/unmute the default speakers/headphones (Windows master volume). Returns True if now muted."""
+    if IS_MAC:
+        new = mac.speaker_mute(mode)
+        v, _ = mac.get_volume()
+        _vol_publish(v, int(new))
+        return new
     if not IS_WIN:
         print(f"  (not Windows - would {mode} the speakers)")
         return mode != "unmute"
@@ -999,6 +1048,12 @@ def run_spec(spec):
         press_combo(spec["keys"])
     elif "type" in spec:
         type_text(str(spec["type"]))
+    elif IS_MAC and ("open" in spec or "url" in spec):
+        mac.open_target(str(spec.get("open") or spec.get("url")), spec.get("args"), spec.get("cwd"))
+    elif IS_MAC and "run" in spec:
+        mac.run(spec["run"], spec.get("cwd"))
+    elif IS_MAC and "powershell" in spec:
+        raise ValueError("PowerShell buttons only work on Windows - use 'run' (a zsh command) on the Mac")
     elif "open" in spec or "url" in spec:
         target = str(spec.get("open") or spec.get("url"))
         exe = shutil.which(target)
@@ -1261,6 +1316,8 @@ class Handler(BaseHTTPRequestHandler):
 
 def browse_file() -> str:
     """Native Windows 'Open' dialog for picking an app/file (runs on the agent's PC)."""
+    if IS_MAC:
+        return mac.browse_file()
     try:
         import tkinter
         from tkinter import filedialog
@@ -1278,6 +1335,8 @@ def browse_file() -> str:
 
 def open_editor():
     url = f"http://127.0.0.1:{agent_port()}/edit"
+    if IS_MAC:
+        return mac.open_editor(url)
     if IS_WIN:
         for exe in (r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
                     r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"):
@@ -1301,8 +1360,10 @@ EDITOR_HTML = (HERE / "deck_editor.html").read_text(encoding="utf-8") if (HERE /
 
 def install_autostart():
     """Start at logon via the user's Startup folder (no admin rights needed), and start it now."""
+    if IS_MAC:
+        return mac.install(Path(__file__).resolve(), HERE, agent_port())
     if not IS_WIN:
-        sys.exit("--install is for Windows")
+        sys.exit("--install is for Windows and macOS")
     pyw = Path(sys.executable).with_name("pythonw.exe")
     exe = pyw if pyw.exists() else Path(sys.executable)
     startup = Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Startup"
@@ -1513,6 +1574,10 @@ def _play_on(dev, data, rate: int, gen: int, gain: float = 1.0):
 def play_sound(idx: int):
     """Plays on the PC's speakers and, with "To Discord" on, into VB-CABLE too (Discord's input = CABLE Output).
     A new sound stops the last one. MP3s play on the speakers only."""
+    if IS_MAC:
+        s = list_sounds()
+        mac.play_file(s[idx]["file"] if 0 <= idx < len(s) else None, local_gain())
+        return
     if not IS_WIN:
         return
     import ctypes
@@ -1808,16 +1873,36 @@ def _jobmail_thread():
         _jm_wake.clear()
 
 
+def agent_name() -> str:
+    """Name shown on the panel's PC switch: deck.yaml / pc_name.txt override, else the computer's name."""
+    import socket
+    name = ""
+    f = HERE / "pc_name.txt"
+    if f.exists():
+        name = f.read_text(encoding="utf-8").strip()
+    name = name or str(((load_tiles().get("cfg") or {}).get("pc") or {}).get("name") or "")
+    if not name and IS_MAC:
+        try:
+            name = subprocess.run(["scutil", "--get", "ComputerName"], capture_output=True, text=True, timeout=3).stdout.strip()
+        except Exception:  # noqa: BLE001
+            name = ""
+    name = name or socket.gethostname().split(".")[0]
+    return re.sub(r"[^A-Za-z0-9_.-]+", "-", name).strip("-")[:20] or "PC"
+
+
 def _discovery_thread(port: int):
     """Every 5 s broadcast 'SDK1 <ip> <port> <hmac>' on each network, so the panel follows IP changes
     (DHCP) by itself. The HMAC (key = pc_token) lets the panel ignore anyone else."""
     import socket
     key = (Handler.token or "").encode()
+    name = agent_name()
+    print(f"[deck] announcing this computer to the panel as '{name}'", flush=True)
     while True:
         for ip in _local_ipv4s():
             # SDK1 = for the panel (pc_token); SDKR = same, signed with pc_remote_token, for the home server
-            packets = [(f"SDK1 {ip} {port}", key)] + ([(f"SDKR {ip} {port}", Handler.remote_token.encode())]
-                                                        if Handler.remote_token else [])
+            # SDK2 = same with this computer's name (the panel lists every PC it hears); SDK1 for older panels
+            packets = [(f"SDK2 {ip} {port} {name}", key), (f"SDK1 {ip} {port}", key)] + \
+                ([(f"SDKR {ip} {port}", Handler.remote_token.encode())] if Handler.remote_token else [])
             try:
                 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
                     s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
@@ -1833,7 +1918,7 @@ def _discovery_thread(port: int):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--install", action="store_true", help="autostart at Windows logon")
+    ap.add_argument("--install", action="store_true", help="start automatically at login (Windows or macOS)")
     ap.add_argument("--test", metavar="NAME", help="run one pc tile locally by name (or id)")
     ap.add_argument("--windows", metavar="EXE", help="diagnose: list a program's open windows, e.g. --windows brave.exe")
     ap.add_argument("--editor", action="store_true", help="open SmartDeck Editor (the agent must be running)")
@@ -1869,6 +1954,12 @@ def main():
     port = int(pc.get("port", 8765))
     print(f"SmartDeck PC agent on port {port} - {len(load_layout()['tiles'])} shortcut(s). "
           f"Editor: http://127.0.0.1:{port}/edit  (Ctrl+C to stop)", flush=True)
+    if IS_MAC:
+        threading.Thread(target=mac.now_playing_loop, args=(_np_update,), name="now-playing", daemon=True).start()
+        threading.Thread(target=mac.volume_loop, args=(_vol_publish, _vol_push), name="volume", daemon=True).start()
+        threading.Thread(target=_stats_thread, name="pc-stats", daemon=True).start()
+        if mac.AppKit is not None:
+            threading.Thread(target=_mode_thread, name="modes", daemon=True).start()
     if IS_WIN:
         threading.Thread(target=_np_thread, name="now-playing", daemon=True).start()
         threading.Thread(target=_vol_thread, name="volume", daemon=True).start()

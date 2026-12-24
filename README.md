@@ -91,6 +91,41 @@ The panel finds the agent by itself: the agent broadcasts its address every 5 s 
 so a new DHCP address is picked up automatically. `pc.host` in `deck.yaml` is only the first-boot default. Tap the
 header's **PC** chip to see the connection state, why it isn't connecting, and a **Reconnect** button.
 
+### Several computers (and a Mac)
+
+Run an agent on each computer. They must all use the **same `pc_token`** as the panel (copy `secrets.yaml`, or just
+its `pc_token` line). Each agent keeps its own buttons in its own `pc_layout.json`, so every computer gets its own grid,
+edited in its own SmartDeck Editor.
+
+The panel lists every agent it hears (up to 4). Once it knows two or more, a **switch button** with the active
+computer's name appears at the right end of the PC screen's mode bar: **tap** = next computer, **hold** = connection
+details. The choice is kept across reboots. The name is the computer's name; to change it, put a name in
+`pc_name.txt` next to `pc_agent.py` (or `pc: {name: ...}` in that computer's `deck.yaml`).
+
+**macOS** (Apple Silicon or Intel, macOS 12+). Copy the repo (or `pc_agent.py`, `mac_platform.py`,
+`deck_editor.html`, `pc_icons.json`, `pc_brand_colors.json`, `fonts/`) plus a `secrets.yaml` with your `pc_token`, then:
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-mac.txt
+python3 pc_agent.py              # try it; click Allow when macOS asks about incoming connections
+python3 pc_agent.py --install    # start at login (LaunchAgent, restarts itself) + ~/Applications/SmartDeck Editor
+```
+
+The first key press makes macOS ask for **Accessibility** access (System Settings > Privacy & Security >
+Accessibility): allow the Python that runs the agent. A Mac starts with Mac buttons (Lock, Terminal, Finder,
+Screenshot, Mission Control, media, volume, mic, Claude, ChatGPT, VS Code, Slack, Spotlight). On a Mac:
+
+- **Open**: an app name (`Slack`, `Visual Studio Code`), a `.app` path, a file/folder or a URL. An app that is already
+  open comes to the front.
+- **Keys**: `cmd+shift+4`, `ctrl+up`, `cmd+space`, media keys. `ctrl` is the Control key and `alt` is Option, so
+  Windows shortcuts usually need `cmd` instead of `ctrl`.
+- **Run** uses zsh. PowerShell buttons are Windows-only.
+- **Mic mute** sets the input volume to 0 and restores it on unmute (macOS has no mute switch for inputs).
+- **Now playing** reads Spotify and Apple Music. Music playing in a browser isn't visible to macOS scripting.
+- Windows-only: On Air (mic/camera in use), the Discord soundboard route and GPU stats. The soundboard plays on the
+  Mac's speakers.
+
 ### SmartDeck Editor
 
 The editor runs at `http://localhost:8765/edit` and only answers on localhost. In it you can:

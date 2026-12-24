@@ -135,6 +135,81 @@ static volatile uint32_t deck_net_heard_ms = 0;      // last valid announcement
 // panel follows at once instead of on the next 4 s poll. Holds vol | mute << 8, -1 = nothing new.
 static std::atomic<int> deck_net_vol_pkt{-1};
 
+// ---- several PCs: every agent that announces itself (SDK2 carries its name) goes into this list; the panel
+// talks to the one the user picked (pc_sel = hash of its name, kept across reboots), never "whoever spoke last".
+struct DeckPc {
+  uint32_t ip;
+  int port;
+  char name[24];
+  uint32_t heard;   // millis() of the last announcement, 0 = empty slot
+  bool named;       // came with a name (SDK2); nameless entries are listed under their IP
+};
+static const int DECK_PC_MAX = 4;
+static DeckPc deck_pcs[DECK_PC_MAX] = {};
+static portMUX_TYPE deck_pc_mux = portMUX_INITIALIZER_UNLOCKED;
+
+static inline uint32_t deck_pc_hash(const char *s) {   // FNV-1a, never 0
+  uint32_t h = 2166136261u;
+  for (; *s; s++) h = (h ^ (uint8_t) *s) * 16777619u;
+  return h ? h : 1;
+}
+
+static void deck_pc_heard(uint32_t ip, int port, const char *name) {
+  char nm[24];
+  if (name && *name) snprintf(nm, sizeof(nm), "%s", name);
+  else { in_addr ia; ia.s_addr = ip; snprintf(nm, sizeof(nm), "%s", inet_ntoa(ia)); }
+  uint32_t now = esphome::millis() | 1;
+  portENTER_CRITICAL(&deck_pc_mux);
+  if (name && *name)   // a named announcement replaces the nameless one this agent also sends (for old panels)
+    for (int i = 0; i < DECK_PC_MAX; i++)
+      if (deck_pcs[i].heard && !deck_pcs[i].named && deck_pcs[i].ip == ip && deck_pcs[i].port == port) deck_pcs[i].heard = 0;
+  int slot = -1, oldest = 0;
+  for (int i = 0; i < DECK_PC_MAX; i++) {
+    if (deck_pcs[i].heard && strcmp(deck_pcs[i].name, nm) == 0) { slot = i; break; }
+    if (slot < 0 && deck_pcs[i].heard == 0) slot = -2 - i;   // remember the first free slot
+    if (deck_pcs[i].heard < deck_pcs[oldest].heard) oldest = i;
+  }
+  if (slot <= -2) slot = -2 - slot;
+  else if (slot == -1) slot = oldest;                        // list full: replace the longest-silent PC
+  deck_pcs[slot].ip = ip;
+  deck_pcs[slot].port = port;
+  memcpy(deck_pcs[slot].name, nm, sizeof(nm));
+  deck_pcs[slot].heard = now;
+  deck_pcs[slot].named = name && *name;
+  portEXIT_CRITICAL(&deck_pc_mux);
+}
+
+// main loop: number of PCs heard in the last 2 minutes, and a copy of entry i
+static inline int deck_pc_list(DeckPc *out) {
+  int n = 0;
+  uint32_t now = esphome::millis();
+  portENTER_CRITICAL(&deck_pc_mux);
+  for (int i = 0; i < DECK_PC_MAX; i++)
+    if (deck_pcs[i].heard && now - deck_pcs[i].heard < 120000) out[n++] = deck_pcs[i];
+  portEXIT_CRITICAL(&deck_pc_mux);
+  return n;
+}
+
+// the selected PC's name ("" if it hasn't announced itself)
+static inline std::string deck_pc_name(uint32_t sel) {
+  DeckPc l[DECK_PC_MAX];
+  int n = deck_pc_list(l);
+  for (int i = 0; i < n; i++)
+    if (deck_pc_hash(l[i].name) == sel) return l[i].name;
+  return "";
+}
+
+// "switch" button: the next PC after the selected one (returns its hash, or sel if there is no other)
+static inline uint32_t deck_pc_next(uint32_t sel) {
+  DeckPc l[DECK_PC_MAX];
+  int n = deck_pc_list(l);
+  if (n == 0) return sel;
+  int cur = -1;
+  for (int i = 0; i < n; i++)
+    if (deck_pc_hash(l[i].name) == sel) cur = i;
+  return deck_pc_hash(l[(cur + 1) % n].name);
+}
+
 static bool deck_net_signed(const std::string &msg, const char *mac) {
   unsigned char h[32];
   if (strlen(mac) != 64 ||
@@ -175,8 +250,16 @@ static void deck_net_disc_task(void *) {
         deck_net_vol_pkt = vol | (mute << 8);
       continue;
     }
-    if (sscanf(buf, "SDK1 %19s %d %69s", ip, &port, mac) != 3 || strlen(mac) != 64 || port <= 0 || port > 65535) continue;
-    std::string msg = std::string("SDK1 ") + ip + " " + std::to_string(port);
+    char name[24] = {0};
+    std::string msg;
+    if (sscanf(buf, "SDK2 %19s %d %23s %69s", ip, &port, name, mac) == 4) {          // with the PC's name
+      if (strlen(mac) != 64 || port <= 0 || port > 65535) continue;
+      msg = std::string("SDK2 ") + ip + " " + std::to_string(port) + " " + name;
+    } else if (sscanf(buf, "SDK1 %19s %d %69s", ip, &port, mac) == 3) {              // older agents
+      if (strlen(mac) != 64 || port <= 0 || port > 65535) continue;
+      msg = std::string("SDK1 ") + ip + " " + std::to_string(port);
+      name[0] = 0;
+    } else continue;
     if (!deck_net_signed(msg, mac)) continue;
     in_addr ia;
     if (inet_aton(ip, &ia) == 0) continue;
@@ -185,9 +268,15 @@ static void deck_net_disc_task(void *) {
     esp_netif_t *nif = esp_netif_get_default_netif();
     if (nif == nullptr || esp_netif_get_ip_info(nif, &me) != ESP_OK || me.ip.addr == 0) continue;
     if ((ia.s_addr & me.netmask.addr) != (me.ip.addr & me.netmask.addr)) continue;
-    deck_net_found_port = port;
-    deck_net_found_ip = ia.s_addr;
-    deck_net_heard_ms = esphome::millis() | 1;
+    if (name[0] == 0) {   // an old agent sends SDK1 and SDK2: drop the nameless copy if a named one has this address
+      bool dup = false;
+      portENTER_CRITICAL(&deck_pc_mux);
+      for (int i = 0; i < DECK_PC_MAX; i++)
+        if (deck_pcs[i].heard && deck_pcs[i].named && deck_pcs[i].ip == ia.s_addr && deck_pcs[i].port == port) dup = true;
+      portEXIT_CRITICAL(&deck_pc_mux);
+      if (dup) continue;
+    }
+    deck_pc_heard(ia.s_addr, port, name);
   }
 }
 
@@ -201,11 +290,26 @@ static inline void deck_net_set_host(const std::string &host, int port) {
   deck_net_base = "http://" + host + ":" + std::to_string(port);
 }
 
-// main loop: true (once) when a signed announcement names a different address than the one in use
-static inline bool deck_net_take_found(uint32_t cur_ip, int cur_port, uint32_t &ip, int &port) {
-  ip = deck_net_found_ip;
-  port = deck_net_found_port;
-  return ip != 0 && (ip != cur_ip || port != cur_port);
+// main loop: true (once) when the selected PC announces a different address than the one in use.
+// sel == 0 (nothing picked yet): adopt the first PC heard and store its hash in sel.
+static inline bool deck_net_take_found(uint32_t &sel, uint32_t cur_ip, int cur_port, uint32_t &ip, int &port) {
+  DeckPc l[DECK_PC_MAX];
+  int n = deck_pc_list(l);
+  int pick = -1;
+  for (int i = 0; i < n; i++)
+    if (deck_pc_hash(l[i].name) == sel) pick = i;
+  if (pick < 0)   // nothing picked yet, or the picked PC was renamed: stay on the PC we're using, else the first one
+    for (int i = 0; i < n && pick < 0; i++)
+      if (l[i].ip == cur_ip && l[i].port == cur_port) pick = i;
+  if (pick < 0 && (sel == 0 || cur_ip == 0) && n > 0) pick = 0;
+  if (pick < 0) return false;
+  sel = deck_pc_hash(l[pick].name);
+  deck_net_found_ip = l[pick].ip;
+  deck_net_found_port = l[pick].port;
+  deck_net_heard_ms = l[pick].heard;
+  ip = l[pick].ip;
+  port = l[pick].port;
+  return ip != cur_ip || port != cur_port;
 }
 
 static inline void deck_net_start(const char *token) {

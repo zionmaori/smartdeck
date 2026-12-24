@@ -1,0 +1,5 @@
+# PC agent on macOS (pc_agent.py + mac_platform.py)
+pyyaml
+psutil                       # PC stats widget
+pyobjc-framework-Quartz      # faster keys, Hebrew typing, media keys, lock state (optional, recommended)
+pyobjc-framework-Cocoa       # media keys, front app for modes (optional, recommended)

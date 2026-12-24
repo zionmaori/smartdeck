@@ -1032,7 +1032,7 @@ def cmd_build(a):
 
     mode_bar = []
     if pc_dynamic:
-        icon_glyphs.update(glyph(g) for g in ("code-braces", "controller", "party-popper"))
+        icon_glyphs.update(glyph(g) for g in ("code-braces", "controller", "party-popper", "monitor", "swap-horizontal"))
         def mode_btn(k, g, name):
             return {"button": {
                 "id": f"md_{k}", "height": 50, "width": "SIZE_CONTENT", "radius": 25, "styles": "nav_style",
@@ -1052,7 +1052,22 @@ def cmd_build(a):
                              "widgets": [mode_btn(0, "code-braces", "Work"), mode_btn(1, "controller", "Game"),
                                          mode_btn(2, "party-popper", "Fun"),
                                          {"label": {"id": "md_why", "text": "", "text_font": "font_sm", "text_color": Raw(C_MUTED),
-                                                    "pad_left": 10}}]}}]
+                                                    "pad_left": 10, "flex_grow": 1, "long_mode": "DOT"}},
+                                         {"button": {
+                                             "id": "pc_sw", "hidden": True, "height": 50, "width": "SIZE_CONTENT", "radius": 25,
+                                             "styles": "nav_style", "pad_left": 20, "pad_right": 22, "pad_top": 0, "pad_bottom": 0,
+                                             "border_width": 1, "border_color": Raw("0xFFFFFF"), "border_opa": "12%",
+                                             "layout": {"type": "FLEX", "flex_flow": "ROW", "flex_align_main": "CENTER",
+                                                        "flex_align_cross": "CENTER", "flex_align_track": "CENTER", "pad_column": 10},
+                                             "widgets": [{"label": {"text": glyph("monitor"), "text_font": "icon_chip"}},
+                                                         {"label": {"id": "pc_sw_lbl", "text": "PC", "text_font": "font_chip"}},
+                                                         {"label": {"text": glyph("swap-horizontal"), "text_font": "icon_chip",
+                                                                    "text_color": Raw(C_MUTED)}}],
+                                             # tap = next PC (the dispatcher connects to it); hold = connection details
+                                             "on_short_click": [{"lambda": "uint32_t nx = deck_pc_next(id(pc_sel));\n"
+                                                                           "if (nx != id(pc_sel)) { id(pc_sel) = nx;\n"
+                                                                           "  deck_set_text(id(pc_sw_lbl), deck_pc_name(nx)); }"}],
+                                             "on_long_press": [{"script.execute": "pc_panel_open"}]}}]}}]
         text_chars.update("WorkGameFunauto: in front")
 
     ha_secs = [x for x in sections if not x["pc"]]
@@ -2414,11 +2429,19 @@ def cmd_build(a):
         def sub(code):
             return "[&]() {\n" + code.replace("response->status_code", "status") + "\n}();\n"
         net["dispatch"] = (
-            "{ uint32_t fip; int fport;   // the PC announced a new address (signed with pc_token)\n"
-            "  if (deck_net_take_found(id(pc_ip), id(pc_port), fip, fport)) {\n"
+            "{ uint32_t fip; int fport;   // the selected PC announced its address (signed with pc_token)\n"
+            "  if (deck_net_take_found(id(pc_sel), id(pc_ip), id(pc_port), fip, fport)) {\n"
             "    ESP_LOGW(\"deck_net\", \"PC agent found at %s:%d\", deck_net_ip_str(fip).c_str(), fport);\n"
             "    id(pc_ip) = fip; id(pc_port) = fport; deck_net_set_host(deck_net_ip_str(fip), fport);\n"
+            "    id(pc_ver) = 0; id(mu_ver) = 0; id(pc_ok_ms) = 0; id(pc_err) = \"\";   // another PC: load all of its buttons\n"
             "    id(pc_fail) = 0; deck_net_reconnect(); id(pc_trying) = true; id(pc_fetch)->execute(); id(pc_conn_show)->execute();\n"
+            "  }\n"
+            "  static uint32_t sw_t = 0;   // PC switch button: name of the PC in use, shown once 2+ PCs are around\n"
+            "  if (millis() - sw_t > 2000) { sw_t = millis();\n"
+            "    DeckPc l[DECK_PC_MAX]; int n = deck_pc_list(l);\n"
+            "    lv_obj_set_hidden(id(pc_sw), n < 2);\n"
+            "    std::string nm = deck_pc_name(id(pc_sel));\n"
+            "    deck_set_text(id(pc_sw_lbl), nm.empty() ? std::string(\"PC\") : nm);\n"
             "  } }\n"
             "int vp = deck_net_vol_pkt.exchange(-1);   // volume changed on the PC (pushed over UDP)\n"
             "if (vp >= 0) " + sub("JsonDocument doc; doc[\"np\"][\"vol\"] = vp & 0xFF; doc[\"np\"][\"mu\"] = vp >> 8;\n"
@@ -2457,7 +2480,7 @@ def cmd_build(a):
             " delete r;\n"
             "}\n")
         return [
-            {"id": "pc_conn_show", "then": [{"lambda": 'bool ok = id(pc_err).empty() && id(pc_ok_ms) != 0;\nlv_label_set_text(id(pc_addr), ("Agent at " + deck_net_base.substr(7)).c_str());\nlv_label_set_text(id(pc_state), ok ? "Connected" : id(pc_trying) ? "Connecting..." : "Not connected");\nlv_obj_set_style_text_color(id(pc_state), lv_color_hex(ok ? 0x34D399 : id(pc_trying) ? 0xFBBF24 : 0xF87171), 0);\nstd::string why;\nif (!wifi::global_wifi_component->is_connected()) why = "The panel itself is not connected to Wi-Fi.";\nelse if (ok) why = str_sprintf("The SmartDeck agent on your PC answered %u s ago.", (unsigned) ((millis() - id(pc_ok_ms)) / 1000));\nelse if (id(pc_trying)) why = "Trying to reach the agent...";\nelse why = id(pc_err).empty() ? std::string("No reply from the PC yet.") : id(pc_err);\nif (!ok) {\n  uint32_t h = deck_net_heard_ms;\n  if (h) why += str_sprintf("\\n\\nThe PC last announced itself %u s ago at %s.", (unsigned) ((millis() - h) / 1000),\n                           deck_net_ip_str(deck_net_found_ip).c_str());\n  else why += "\\n\\nThe PC hasn\'t announced itself on the network. Is the agent running on the PC? "\n              "(it broadcasts its address every 5 s, so a new IP is picked up automatically)";\n}\nlv_label_set_text(id(pc_why), why.c_str());\n'}]},
+            {"id": "pc_conn_show", "then": [{"lambda": 'bool ok = id(pc_err).empty() && id(pc_ok_ms) != 0;\n{ std::string nm = deck_pc_name(id(pc_sel)); lv_label_set_text(id(pc_addr), ((nm.empty() ? std::string("Agent") : nm) + " at " + deck_net_base.substr(7)).c_str()); }\nlv_label_set_text(id(pc_state), ok ? "Connected" : id(pc_trying) ? "Connecting..." : "Not connected");\nlv_obj_set_style_text_color(id(pc_state), lv_color_hex(ok ? 0x34D399 : id(pc_trying) ? 0xFBBF24 : 0xF87171), 0);\nstd::string why;\nif (!wifi::global_wifi_component->is_connected()) why = "The panel itself is not connected to Wi-Fi.";\nelse if (ok) why = str_sprintf("The SmartDeck agent on your PC answered %u s ago.", (unsigned) ((millis() - id(pc_ok_ms)) / 1000));\nelse if (id(pc_trying)) why = "Trying to reach the agent...";\nelse why = id(pc_err).empty() ? std::string("No reply from the PC yet.") : id(pc_err);\nif (!ok) {\n  uint32_t h = deck_net_heard_ms;\n  if (h) why += str_sprintf("\\n\\nThe PC last announced itself %u s ago at %s.", (unsigned) ((millis() - h) / 1000),\n                           deck_net_ip_str(deck_net_found_ip).c_str());\n  else why += "\\n\\nThe PC hasn\'t announced itself on the network. Is the agent running on the PC? "\n              "(it broadcasts its address every 5 s, so a new IP is picked up automatically)";\n}\nlv_label_set_text(id(pc_why), why.c_str());\n'}]},
             *([{"id": "jm_open", "then": [
                 {"lambda": "for (auto *o : {" + ", ".join(f"id({x})" for x in popup_ids) + "}) lv_obj_set_hidden(o, true);\n"
                            "lv_obj_set_hidden(id(jm_panel), false); lv_obj_set_hidden(id(jm_badge), true);\n"
@@ -2749,6 +2772,7 @@ def cmd_build(a):
                        {"id": "pc_vol_t", "type": "uint32_t", "initial_value": "0"},
                        {"id": "pc_ip", "type": "uint32_t", "restore_value": True, "initial_value": str(ip_u32(PC_CFG.get("host", "")))},
                        {"id": "pc_port", "type": "int", "restore_value": True, "initial_value": str(int(PC_CFG.get("port", 8765)))},
+                       {"id": "pc_sel", "type": "uint32_t", "restore_value": True, "initial_value": "0"},   # chosen PC (name hash)
                        {"id": "pc_err", "type": "std::string", "initial_value": '""'},
                        {"id": "pc_ok_ms", "type": "uint32_t", "initial_value": "0"},
                        {"id": "pc_trying", "type": "bool", "initial_value": "false"}]
