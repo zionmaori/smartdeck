@@ -38,3 +38,4 @@ sounds/*.mp3
 .smartdeck_task.xml
 .mic_level
 pc_name.txt
+*.bundle
