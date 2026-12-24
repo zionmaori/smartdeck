@@ -77,24 +77,68 @@ left alone. Rebuild and reflash after any change to `deck.yaml`.
 
 ## The PC agent
 
-`pc_agent.py` is a small HTTP server on your PC (port 8765) that the panel talks to directly, not through Home
-Assistant.
+`pc_agent.py` is a small HTTP server on your computer (port 8765) that the panel talks to directly, not through Home
+Assistant. It runs on **Windows 10/11** and **macOS 12+** (Apple Silicon or Intel). Every computer needs the same
+`pc_token` as the panel (`secrets.yaml`); that is the only setting an agent needs.
+
+### Install on Windows 10 / 11
+
+Python 3.11 or newer from python.org (tick "Add python.exe to PATH"). In PowerShell, in the SmartDeck folder:
 
 ```powershell
-python pc_agent.py               # run it in the foreground to try it; allow "private networks" in the firewall prompt
-python pc_agent.py --install     # start at every logon (Task Scheduler) + a "SmartDeck Editor" Start-menu shortcut
-python pc_agent.py --editor      # open the editor
-python pc_agent.py --test "VS Code"   # run a button without the panel
+pip install -r requirements.txt
+python pc_agent.py               # try it in the foreground; allow "Private networks" in the firewall prompt
+python pc_agent.py --install     # start at every logon + "SmartDeck Editor" in the Start menu
 ```
 
-The panel finds the agent by itself: the agent broadcasts its address every 5 s (UDP 8766, signed with `pc_token`),
-so a new DHCP address is picked up automatically. `pc.host` in `deck.yaml` is only the first-boot default. Tap the
-header's **PC** chip to see the connection state, why it isn't connecting, and a **Reconnect** button.
+`--install` creates a Task Scheduler task (no admin needed: starts at logon, restarts the agent if it stops, no
+battery or time limits) and falls back to the Startup folder if Task Scheduler refuses. It also starts the agent now.
 
-### Several computers (and a Mac)
+- An extra PC that doesn't build the panel firmware only needs the agent packages:
+  `pip install pyyaml pycaw psutil winrt-Windows.Media.Control sounddevice numpy miniaudio`
+- Restart / update: `taskkill /IM pythonw.exe /F`, then `python pc_agent.py --install`
+- Remove: `schtasks /Delete /TN "SmartDeck PC Agent" /F`
+- Optional extras in `requirements.txt`: `pycaw` (mic/sound mute, volume), `psutil` (PC stats),
+  `winrt-Windows.Media.Control` (now playing), `sounddevice` + `numpy` + `miniaudio` (soundboard).
+  The agent runs without them; it prints which feature needs which package.
 
-Run an agent on each computer. They must all use the **same `pc_token`** as the panel (copy `secrets.yaml`, or just
-its `pc_token` line). Each agent keeps its own buttons in its own `pc_layout.json`, so every computer gets its own grid,
+### Install on macOS 12+ (Apple Silicon or Intel)
+
+Python 3 from python.org or Homebrew (`brew install python`). In Terminal, in the SmartDeck folder:
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-mac.txt
+python3 pc_agent.py              # try it; click Allow when macOS asks about incoming connections
+python3 pc_agent.py --install    # start at login + ~/Applications/SmartDeck Editor
+```
+
+`--install` creates a LaunchAgent (`~/Library/LaunchAgents/com.smartdeck.agent.plist`: starts at login, restarts the
+agent if it stops) and starts it now. The first key press makes macOS ask for **Accessibility** access (System
+Settings > Privacy & Security > Accessibility): allow the Python that runs the agent (the path `--install` prints).
+
+- Restart / update: `launchctl kickstart -k gui/$(id -u)/com.smartdeck.agent`
+- Remove: `launchctl bootout gui/$(id -u)/com.smartdeck.agent && rm ~/Library/LaunchAgents/com.smartdeck.agent.plist`
+- Log: `agent.log` in the SmartDeck folder
+- PyObjC (in `requirements-mac.txt`) is optional but recommended: faster keys, Hebrew typing, media keys, lock state.
+
+### Other commands (any OS)
+
+```
+python pc_agent.py --editor           # open the editor
+python pc_agent.py --test "VS Code"   # run a button without the panel
+python pc_agent.py --jobmail-fields   # which fields JobMail sends (names only)
+```
+
+The panel finds agents by itself: each agent broadcasts its address and name every 5 s (UDP 8766, signed with
+`pc_token`), so a new DHCP address is picked up automatically. `pc.host` in `deck.yaml` is only the first-boot
+default. Tap the header's **PC** chip to see the connection state, why it isn't connecting, and a **Reconnect** button.
+
+### Several computers
+
+Install the agent on each computer (Windows or Mac, see above). They must all use the **same `pc_token`** as the
+panel (copy `secrets.yaml`, or just its `pc_token` line); an extra computer needs nothing else - no `deck.yaml`, no
+ESPHome. Each agent keeps its own buttons in its own `pc_layout.json`, so every computer gets its own grid,
 edited in its own SmartDeck Editor.
 
 The panel lists every agent it hears (up to 4). Once it knows two or more, a **switch button** with the active
@@ -102,19 +146,8 @@ computer's name appears at the right end of the PC screen's mode bar: **tap** = 
 details. The choice is kept across reboots. The name is the computer's name; to change it, put a name in
 `pc_name.txt` next to `pc_agent.py` (or `pc: {name: ...}` in that computer's `deck.yaml`).
 
-**macOS** (Apple Silicon or Intel, macOS 12+). Copy the repo (or `pc_agent.py`, `mac_platform.py`,
-`deck_editor.html`, `pc_icons.json`, `pc_brand_colors.json`, `fonts/`) plus a `secrets.yaml` with your `pc_token`, then:
-
-```bash
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements-mac.txt
-python3 pc_agent.py              # try it; click Allow when macOS asks about incoming connections
-python3 pc_agent.py --install    # start at login (LaunchAgent, restarts itself) + ~/Applications/SmartDeck Editor
-```
-
-The first key press makes macOS ask for **Accessibility** access (System Settings > Privacy & Security >
-Accessibility): allow the Python that runs the agent. A Mac starts with Mac buttons (Lock, Terminal, Finder,
-Screenshot, Mission Control, media, volume, mic, Claude, ChatGPT, VS Code, Slack, Spotlight). On a Mac:
+**On a Mac** (install steps above), a fresh agent starts with Mac buttons (Lock, Terminal, Finder, Screenshot,
+Mission Control, media, volume, mic, Claude, ChatGPT, VS Code, Slack, Spotlight). Differences from Windows:
 
 - **Open**: an app name (`Slack`, `Visual Studio Code`), a `.app` path, a file/folder or a URL. An app that is already
   open comes to the front.
