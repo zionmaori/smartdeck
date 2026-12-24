@@ -81,9 +81,10 @@ left alone. Rebuild and reflash after any change to `deck.yaml`.
 
 - **Top bar:** status (Wi-Fi, Home Assistant, PC, job updates) on the left, the clock in the middle with the date and a
   greeting, and the weather on the right. Tap the status pill for the details shade.
-- **PC section:** the PC agent's buttons, two rows (more rows scroll). **Default** follows the app in front of you
-  (Work while you code, Game while you play); **Work** and **Game** pin that set until you tap Default again. The
-  switch button on the right appears once the panel finds two or more computers.
+- **PC section:** the PC agent's buttons, two rows (more rows scroll). **Default** shows everything: a row for the app
+  in front of you (Work while you code, Game while you play), then a row of the other set, and so on. **Work** and
+  **Game** pin that set until you tap Default again. The button on the right shows which computer you're controlling:
+  tap it to switch once the panel finds two or more.
 - **Bottom:** the latest Job updates (tap for the full list) and your Home Assistant devices, three per row (a device
   that is on several pages shows once). Swipe left for the Music screen.
 

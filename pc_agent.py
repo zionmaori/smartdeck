@@ -192,7 +192,23 @@ def layout_modes(d: dict) -> list:
 
 def active_tiles(d: dict | None = None) -> list:
     d = d or load_layout()
-    return layout_modes(d)[_mode["i"]]["tiles"]
+    modes, i = layout_modes(d), _mode["i"]
+    if _mode["pin"] is not None or not mixed_default():
+        return modes[i]["tiles"]
+    # Default on the one-screen layout = everything: a row of the mode for the app in front, a row of the other one, ...
+    cols = max(1, int((d.get("grid") or {}).get("cols", 6)))
+    a = modes[i]["tiles"]
+    names = {t.get("name", "").lower() for t in a}
+    b = [t for t in modes[1 if i == 0 else 0]["tiles"] if t.get("name", "").lower() not in names]
+    out = []
+    for k in range(0, max(len(a), len(b)), cols):
+        out += a[k:k + cols] + b[k:k + cols]
+    return out[:MAX_SLOTS]
+
+
+def mixed_default() -> bool:
+    """The one-screen layout (deck.yaml layout: desk, the default) has a Default button; layout: tabs doesn't."""
+    return str((_cache.get("cfg") or {}).get("layout", "desk")).lower() != "tabs"
 
 
 def set_mode(i: int, why: str):
@@ -1478,7 +1494,7 @@ def sounds_sig() -> int:
 
 
 def layout_v(d: dict) -> int:
-    return sounds_sig() * 1000000 + int(d["version"]) * 4 + _mode["i"]
+    return sounds_sig() * 1000000 + int(d["version"]) * 8 + _mode["i"] + (4 if _mode["pin"] is None else 0)
 
 
 def list_sounds() -> list:

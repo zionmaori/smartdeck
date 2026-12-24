@@ -125,6 +125,12 @@ static inline std::string deck_bidi(const std::string &s) {
   return out;
 }
 
+// "<company> · Tue 29 Dec, 10:30": only the company may be Hebrew, the date keeps its order
+static inline std::string deck_bidi_head(const std::string &s) {
+  size_t p = s.rfind(" \u00B7 ");
+  return p == std::string::npos ? deck_bidi(s) : deck_bidi(s.substr(0, p)) + s.substr(p);
+}
+
 // Weather condition -> Material Design Icon glyph (UTF-8)
 static inline const char *deck_weather_icon(const std::string &c) {
   if (c == "clear-night") return "\U000F0594";      // weather-night

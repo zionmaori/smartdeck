@@ -68,6 +68,13 @@ static inline lv_color_t deck_icon_color(const char *k) {
   return v == 0xF8FAFC ? deck_ink().text : lv_color_hex(v);
 }
 
+// The panel draws in 16-bit colour (RGB565) and LVGL rounds every channel DOWN, which visibly darkens dark themes
+// (#041615 became #001410). Round to the nearest colour the panel can show instead.
+static inline lv_color_t deck_hex565(uint32_t v) {
+  uint32_t r = (((v >> 16) & 255) * 31 + 127) / 255, g = (((v >> 8) & 255) * 63 + 127) / 255, b = ((v & 255) * 31 + 127) / 255;
+  return lv_color_make((r << 3) | (r >> 2), (g << 2) | (g >> 4), (b << 3) | (b >> 2));
+}
+
 // Set a label's text only when it changed (avoids redrawing the tile every update).
 static inline void deck_set_text(lv_obj_t *l, const std::string &s) {
   if (std::strcmp(lv_label_get_text(l), s.c_str()) != 0) lv_label_set_text(l, s.c_str());
