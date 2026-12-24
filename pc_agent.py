@@ -1758,6 +1758,42 @@ def _jm_when(ts: float) -> str:
     return time.strftime("%d %b", lt).lstrip("0")
 
 
+_JM_FREEMAIL = {"gmail", "googlemail", "outlook", "hotmail", "live", "yahoo", "icloud", "walla", "proton", "protonmail"}
+_JM_HOSTS = {"greenhouse", "lever", "workday", "myworkdayjobs", "smartrecruiters", "comeet", "ashbyhq", "calendly",
+             "google", "linkedin", "indeed", "glassdoor", "jobvite", "icims", "bamboohr", "teamtailor", "recruitee"}
+
+
+def _jm_company(m: dict) -> str:
+    """Who the update is from: company, else the sender's name, else the sender's company domain, else the subject.
+    (Interview invites often come from a recruiter or a scheduling tool, without a company.)"""
+    for k in ("company", "company_name", "employer", "org", "organization"):
+        if str(m.get(k) or "").strip():
+            return str(m[k]).strip()
+    sender = ""
+    for k in ("from_name", "sender_name", "from", "sender", "organizer", "organizer_name"):
+        v = m.get(k)
+        if isinstance(v, dict):
+            v = v.get("name") or v.get("email") or ""
+        if str(v or "").strip():
+            sender = str(v).strip()
+            break
+    name, email = sender, ""
+    mm = re.match(r'^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$', sender)
+    if mm:
+        name, email = mm.group(1).strip(), mm.group(2).strip()
+    elif "@" in sender:
+        name, email = "", sender
+    if name and "@" not in name and name.lower().split()[0] not in _JM_HOSTS \
+            and not re.search(r"no.?reply|notification|calendar", name, re.I):
+        return name
+    dom = email.rsplit("@", 1)[-1].lower().split(".") if "@" in email else []
+    for part in dom[:-1]:                          # careers.acme.co.il -> Acme (skip mail/job-board hosts)
+        if part not in _JM_FREEMAIL and part not in _JM_HOSTS and part not in ("mail", "careers", "jobs", "hr", "co", "com", "email", "notifications"):
+            return part.capitalize()
+    subj = str(m.get("subject") or "").strip()
+    return subj[:40] or "?"
+
+
 def _jm_summary(d: dict) -> dict:
     seen = _jm_seen()
     mails = [m for m in d.get("emails", []) if m.get("category") in JM_CATS]
@@ -1770,14 +1806,14 @@ def _jm_summary(d: dict) -> dict:
     iv, ivx = "", {}
     if ivs:
         t, m = ivs[0]
-        iv = f"{m.get('company') or '?'} · {time.strftime('%a %d %b, %H:%M', time.localtime(t))}"
+        iv = f"{_jm_company(m)} · {time.strftime('%a %d %b, %H:%M', time.localtime(t))}"
         meet = ""
         for e in d.get("events", []):                  # the calendar event at that time carries the Meet link
             if e.get("meet") and abs(_jm_ts(e.get("start")) - t) < 1800:
                 meet = e["meet"]
                 break
-        _iv.update(meet=meet, company=m.get("company") or "", at=m.get("interview_at") or "")
-        ivx = {"ivt": int(t), "ivc": (m.get("company") or "?")[:30], "ivr": (m.get("role") or "")[:60],
+        _iv.update(meet=meet, company=_jm_company(m), at=m.get("interview_at") or "")
+        ivx = {"ivt": int(t), "ivc": _jm_company(m)[:30], "ivr": (m.get("role") or "")[:60],
                "ivm": int(bool(meet)), "ivh": time.strftime("%H:%M", time.localtime(t))}
     cnt = {k: sum(1 for m in mails if m["category"] == k) for k in JM_CATS}
     st = d.get("state") or {}
@@ -1792,7 +1828,7 @@ def _jm_summary(d: dict) -> dict:
         "iv": iv,
         "sy": ("Synced " + time.strftime("%H:%M", time.localtime(st["last_run"]))) if st.get("last_run") else "",
         "c": f"Applied {cnt['under_review']} · Interview {cnt['interview']} · Declined {cnt['declined']}",
-        "r": [[(m.get("company") or "?")[:40], (m.get("role") or m.get("subject") or "")[:70], JM_CATS[m["category"]],
+        "r": [[_jm_company(m)[:40], (m.get("role") or m.get("subject") or "")[:70], JM_CATS[m["category"]],
                _jm_when(m["_ts"]), int(m["_ts"] > seen["prev"])] for m in mails[:6]],
         "e": err,
         **ivx,
@@ -1921,12 +1957,24 @@ def main():
     ap.add_argument("--install", action="store_true", help="start automatically at login (Windows or macOS)")
     ap.add_argument("--test", metavar="NAME", help="run one pc tile locally by name (or id)")
     ap.add_argument("--windows", metavar="EXE", help="diagnose: list a program's open windows, e.g. --windows brave.exe")
+    ap.add_argument("--jobmail-fields", action="store_true", help="diagnose: field names JobMail sends per update (no content)")
     ap.add_argument("--editor", action="store_true", help="open SmartDeck Editor (the agent must be running)")
     a = ap.parse_args()
     if a.install:
         return install_autostart()
     if a.editor:
         return open_editor()
+    if a.jobmail_fields:
+        import urllib.request
+        url = str((load_tiles().get("cfg") or {}).get("jobmail") or "").rstrip("/")
+        with urllib.request.urlopen(url + "/api/data", timeout=15) as r:
+            d = json.load(r)
+        mails = [m for m in d.get("emails", []) if m.get("category") in JM_CATS]
+        mails.sort(key=lambda m: _jm_ts(m.get("received_at")), reverse=True)
+        for m in mails[:6]:
+            print(m.get("category"), "| filled:", ", ".join(k for k, v in m.items() if v not in (None, "", [], {})),
+                  "| shown as:", _jm_company(m)[:3] + "...")
+        return
     if a.windows:
         import ctypes
         wins = _app_windows(a.windows)
