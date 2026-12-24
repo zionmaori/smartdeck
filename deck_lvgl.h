@@ -1,0 +1,70 @@
+#pragma once
+// LVGL helpers for the SmartDeck PC widgets (included after deck_helpers.h).
+#include <lvgl.h>
+#include <cstring>
+#include <cstdlib>
+#include <initializer_list>
+#include <string>
+
+// Put s on ONE line of width w, in the biggest of the fonts (biggest first) that fits; still too long -> ends in "...".
+// Does nothing when the text and width are unchanged, so it's cheap to call on every update.
+static inline void deck_fit(lv_obj_t *l, const std::string &s, int w, std::initializer_list<const lv_font_t *> fs) {
+  if (lv_obj_get_width(l) == w && std::strcmp(lv_label_get_text(l), s.c_str()) == 0) return;
+  lv_label_set_text(l, s.c_str());
+  const lv_font_t *used = nullptr;
+  for (const lv_font_t *f : fs) {
+    used = f;
+    lv_obj_set_style_text_font(l, f, 0);
+    lv_obj_set_size(l, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_update_layout(l);
+    if (lv_obj_get_width(l) <= w) break;
+  }
+  // fixed width AND one line of height: a label only cuts with "..." when its height is limited (else it wraps)
+  lv_obj_set_size(l, w, used ? lv_font_get_line_height(used) : LV_SIZE_CONTENT);
+}
+
+// Theme ink: every object whose OWN (local) colour is the current text / muted / backdrop / "glass" colour gets the
+// new one (glass = the white used at low opacity for pills, fields and buttons; dark text colour on light themes).
+// Walks the object tree once per theme change.
+struct DeckInk { lv_color_t text, muted, back, pill; };
+static inline DeckInk &deck_ink() {
+  static DeckInk ink{lv_color_hex(0xF8FAFC), lv_color_hex(0x9AA3B2), lv_color_hex(0x080B18), lv_color_hex(0xFFFFFF)};
+  return ink;
+}
+static inline void deck_swap_color(lv_obj_t *o, lv_style_prop_t p, lv_style_selector_t sel, lv_color_t from, lv_color_t to) {
+  lv_style_value_t v;
+  if (lv_obj_get_local_style_prop(o, p, &v, sel) != LV_STYLE_RES_FOUND || !lv_color_eq(v.color, from)) return;
+  lv_style_value_t nv;
+  nv.color = to;
+  lv_obj_set_local_style_prop(o, p, nv, sel);
+}
+static inline void deck_recolor_tree(lv_obj_t *o, const DeckInk &from, const DeckInk &to) {
+  static const lv_style_selector_t sels[] = {0, LV_STATE_CHECKED, LV_PART_ITEMS};
+  for (lv_style_selector_t sel : sels) {
+    deck_swap_color(o, LV_STYLE_TEXT_COLOR, sel, from.text, to.text);
+    deck_swap_color(o, LV_STYLE_TEXT_COLOR, sel, from.muted, to.muted);
+    deck_swap_color(o, LV_STYLE_BG_COLOR, sel, from.back, to.back);
+    deck_swap_color(o, LV_STYLE_BG_COLOR, sel, from.pill, to.pill);
+    deck_swap_color(o, LV_STYLE_BORDER_COLOR, sel, from.pill, to.pill);
+  }
+  uint32_t n = lv_obj_get_child_count(o);
+  for (uint32_t i = 0; i < n; i++) deck_recolor_tree(lv_obj_get_child(o, i), from, to);
+}
+static inline void deck_set_ink(const DeckInk &to, std::initializer_list<lv_obj_t *> roots) {
+  DeckInk &cur = deck_ink();
+  if (lv_color_eq(cur.text, to.text) && lv_color_eq(cur.muted, to.muted) && lv_color_eq(cur.back, to.back) &&
+      lv_color_eq(cur.pill, to.pill))
+    return;
+  for (lv_obj_t *r : roots) deck_recolor_tree(r, cur, to);
+  cur = to;
+}
+// Icon colour from the editor ("#RRGGBB"); plain white follows the theme's text colour (dark on light themes)
+static inline lv_color_t deck_icon_color(const char *k) {
+  uint32_t v = strtoul(k + 1, nullptr, 16);
+  return v == 0xF8FAFC ? deck_ink().text : lv_color_hex(v);
+}
+
+// Set a label's text only when it changed (avoids redrawing the tile every update).
+static inline void deck_set_text(lv_obj_t *l, const std::string &s) {
+  if (std::strcmp(lv_label_get_text(l), s.c_str()) != 0) lv_label_set_text(l, s.c_str());
+}

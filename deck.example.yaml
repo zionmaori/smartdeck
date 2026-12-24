@@ -1,0 +1,63 @@
+# SmartDeck config. Copy to deck.yaml, edit, then: python deckgen.py build
+# (or let `python deckgen.py import ...` write the Home Assistant pages for you)
+name: smartdeck
+friendly_name: Smart Deck
+panel_model: JC8012P4A1-V2   # batch >= 2624 on the sticker; older panels: JC8012P4A1
+rotation: 90
+grid:
+  columns: 5
+  rows: 3
+brightness: 100
+idle:
+  dim_after: 60        # seconds, or never
+  dim_brightness: 15
+  off_after: 600       # seconds, or never
+font: Heebo
+music: true            # Music screen: now playing on the PC + playlist tiles (edited in SmartDeck Editor)
+greeting_name: Alex    # "Good morning, Alex" in the header (remove for no name)
+start_page: PC
+weather: weather.forecast_home
+
+pc:
+  host: 192.168.1.50   # your PC's LAN IP - reserve it in your router
+  port: 8765
+
+pages:
+- name: PC
+  icon: mdi:monitor
+  keep: true           # survives `deckgen.py import`
+  tiles:               # seeds pc_layout.json on the first build; after that use SmartDeck Editor
+  - {name: VS Code,      icon: mdi:microsoft-visual-studio-code, pc: {open: code}}
+  - {name: Terminal,     icon: mdi:console,               pc: {open: wt}}
+  - {name: Browser,      icon: mdi:web,                   pc: {browser: ''}}
+  - {name: Downloads,    icon: mdi:folder-download,       pc: {open: 'shell:Downloads'}}
+  - {name: Mute mic,     icon: mdi:microphone-off, color: '#F87171', pc: {mic: toggle}}
+  - {name: Screenshot,   icon: mdi:monitor-screenshot,    pc: {keys: win+shift+s}}
+  - {name: Show desktop, icon: mdi:monitor-dashboard,     pc: {keys: win+d}}
+  - {name: Lock PC,      icon: mdi:monitor-lock,          pc: {run: 'rundll32.exe user32.dll,LockWorkStation'}}
+  - {name: Task Manager, icon: mdi:chart-box-outline,     pc: {keys: ctrl+shift+esc}}
+  - {name: Play / Pause, icon: mdi:play-pause,            pc: {keys: play_pause}}
+  - {name: Previous,     icon: mdi:skip-previous,         pc: {keys: prev}}
+  - {name: Next,         icon: mdi:skip-next,             pc: {keys: next}}
+
+- name: Home
+  icon: mdi:home
+  tiles:
+  - entity: light.living_room
+    name: Living room
+  - entity: switch.boiler
+    name: Boiler
+    icon: mdi:fire
+    color: '#FB923C'
+  - entity: lock.front_door
+    name: Front door
+    tap_when_on: lock.lock
+    hold: lock.unlock          # unlock needs a long-press
+  - entity: climate.air_conditioner
+    name: AC
+  - entity: sensor.living_room_temperature
+    name: Temperature
+
+media:
+  entity: media_player.living_room
+  name: Living room

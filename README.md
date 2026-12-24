@@ -1,0 +1,189 @@
+# SmartDeck
+
+A desk panel for the **Guition JC8012P4A1** (10.1", ESP32-P4) that works as a **stream deck for your Windows PC**
+and a **Home Assistant control panel**. It runs native ESPHome + LVGL firmware with no browser or kiosk, so it boots in
+seconds and stays responsive.
+
+- **PC page.** Up to 24 buttons that open apps, press shortcuts, type text, run commands, or mute the mic and
+  speakers. You edit them in a drag-and-drop **editor on the PC**, and changes reach the panel live, without reflashing.
+- **Widgets between the buttons.** PC stats (CPU, GPU, RAM, temperatures), now playing, or any Home Assistant value. A
+  widget is 1 or 2 tiles wide. Tapping an HA widget on a switch or light toggles it.
+- **Music screen.** Shows what is playing on the PC (any app that uses the Windows media controls). It has
+  prev/play/next buttons, a volume slider and up to 6 playlist shortcuts.
+- **Home Assistant screen.** Your dashboard imported as big touch tiles: lights with a dimmer, switches, locks (unlock
+  needs a long-press), climate, media, alarm and a boiler timer.
+- **Themes.** 4 light and several dark themes, chosen in the editor and applied live.
+- **Header.** Clock and greeting, weather, brightness, Wi-Fi, plus HA and PC connection dots.
+- **Hebrew labels.** Hebrew text displays correctly, and the Heebo font is bundled.
+
+```
+┌───────────────────────────────────────────────────────────────────┐
+│ 16:32  Good afternoon, Alex           ☀ 21°   ☼  ᯤ  ● PC  ● Home  │
+├─────────┬─────────┬─────────┬─────────┬───────────────────────────┤
+│  </>    │   >_    │   🌐    │   📁    │ ▌ CPU 12%  GPU 4%         │
+│ VS Code │Terminal │ Browser │Downloads│ ▌ RAM 41%  58°C           │
+├─────────┼─────────┼─────────┼─────────┼─────────────┬─────────────┤
+│   🎤    │   ✂     │   🔒    │   ⏯     │ ▌ On        │ ▌ 22.5°     │
+│Mute mic │Snip     │Lock PC  │Play     │ Office light│ Living room │
+├─────────┴─────────┴─────────┴─────────┴─────────────┴─────────────┤
+│              [⌂ Home]        [▣ PC]        [♪ Music]              │
+└───────────────────────────────────────────────────────────────────┘
+```
+
+## Hardware
+
+| | |
+|---|---|
+| Board | Guition **JC8012P4A1C_I_W_Y**: 10.1" 800×1280 MIPI-DSI, ESP32-P4 + ESP32-C6 (Wi-Fi over SDIO), GSL3680 touch |
+| Panel revision | Batch number **≥ 2624** on the sticker → `panel_model: JC8012P4A1-V2`. Older panels → `JC8012P4A1`. The wrong one gives horizontal lines |
+| Power | A real **5 V / 2 A+ wall adapter**. A PC USB port causes brownouts and reboot loops when Wi-Fi starts |
+| USB | Use the ESP32-P4 native USB port (USB Serial/JTAG) for logs. The other USB-C port is a silent CH340 bridge |
+
+## Quick start
+
+You need Python 3.11+ on Windows (macOS and Linux work for the firmware; the PC agent is Windows-only).
+
+```powershell
+git clone <this repo> smartdeck; cd smartdeck
+python -m venv .venv; .venv\Scripts\activate
+pip install -r requirements.txt
+
+copy secrets.yaml.example secrets.yaml      # fill in Wi-Fi; generate the keys with the commands in the file
+copy deck.example.yaml deck.yaml            # set pc.host to your PC's IP, adjust pages
+python deckgen.py build                     # -> smartdeck.yaml (generated, don't edit it)
+esphome run smartdeck.yaml                  # first flash over USB, later: --device smartdeck.local
+```
+
+> On Windows, run `esphome` from **PowerShell or cmd**. Git Bash/MSYS fails with "MSys/Mingw is not supported".
+> If the first USB flash doesn't connect, hold **BOOT**, tap **RST**, then release BOOT.
+
+### Add the panel to Home Assistant
+
+1. HA finds the panel under *Settings → Devices & services → ESPHome*. Add it with your `api_encryption_key`.
+2. Open the device's **Configure** and turn on **"Allow the device to perform Home Assistant actions"**.
+   Without it, tiles show state but taps do nothing.
+
+### Import your HA dashboard (optional)
+
+```powershell
+python deckgen.py import --url http://homeassistant.local:8123 --token <long-lived token>
+#   --dashboard dashboard-home    for a non-default dashboard
+python deckgen.py import --file my_dash.yaml   # or from the dashboard's raw configuration
+python deckgen.py preview                      # mockups of each page in preview/
+```
+
+The import rewrites `pages`, `weather` and `media` in `deck.yaml`. Pages marked `keep: true`, like the PC page, are
+left alone. Rebuild and reflash after any change to `deck.yaml`.
+
+## The PC agent
+
+`pc_agent.py` is a small HTTP server on your PC (port 8765) that the panel talks to directly, not through Home
+Assistant.
+
+```powershell
+python pc_agent.py               # run it in the foreground to try it; allow "private networks" in the firewall prompt
+python pc_agent.py --install     # start at every logon (Task Scheduler) + a "SmartDeck Editor" Start-menu shortcut
+python pc_agent.py --editor      # open the editor
+python pc_agent.py --test "VS Code"   # run a button without the panel
+```
+
+**Reserve your PC's IP in your router.** The panel finds the agent through `pc.host` in `deck.yaml`. If DHCP hands the
+PC a new address, the buttons stop working (the header's PC dot turns red).
+
+### SmartDeck Editor
+
+The editor runs at `http://localhost:8765/edit` and only answers on localhost. In it you can:
+- Drag buttons around the grid (4×2 up to 8×3), pick an icon size (S/M/L), and choose a theme.
+- Choose what each button does:
+
+  | Action | Example |
+  |---|---|
+  | Open an app, file, folder or URL | `code`, `shell:Downloads`, `steam://open/main` (focuses an already-open window first) |
+  | Browser | opens in your default browser, or switches to it |
+  | Keys | `ctrl+shift+esc`, `win+d`, `play_pause`, `volume_up, volume_up` |
+  | Type text | Hebrew works |
+  | Run a command / PowerShell | `wt -d C:\code powershell ./deploy.ps1` |
+  | Mic / speaker mute | system-wide; the tile turns red while muted |
+  | Steps | several of the above, with waits in between |
+
+- Add **widgets** (PC stats, now playing, an HA value) and **music playlists** (paste any YouTube Music `list=` link).
+
+Clicking **Save** bumps the layout version, and the panel picks the change up within about 4 seconds.
+
+### Security
+
+- The panel can only press buttons you defined. It sends a button number, never a command.
+- Every request carries `pc_token` from `secrets.yaml`, which the firmware and the agent share.
+- The editor and its API only accept connections from localhost.
+
+## Configuration (`deck.yaml`)
+
+| Key | Meaning |
+|---|---|
+| `panel_model`, `rotation` | display model (see Hardware) and rotation (90 / 270) |
+| `pc: {host, port}` | where the agent runs |
+| `music` | `true` adds the Music screen |
+| `greeting_name`, `start_page`, `weather` | header greeting, page shown at boot, weather entity |
+| `idle: {dim_after, dim_brightness, off_after}` | seconds or `never`; a tap wakes the screen |
+| `pages[].tiles[]` | `entity`, `name`, `icon` (`mdi:…`), `color`, `tap`, `hold`, `tap_when_on/off`, `detail_entity` + `detail_format`, `timer` |
+
+An action is `"domain.service"`, `{action: domain.service, data: {...}}`, or a list of these.
+
+## How it stays fast and stable
+
+The ESP32-P4 can drive this panel well, but a few things had to be fixed along the way:
+
+- **No blocking network calls on the UI loop.** `deck_net.h` runs all PC requests in a FreeRTOS task with
+  `esp_http_client`. A stalled Wi-Fi link no longer freezes the screen, and a request stuck for more than 12 s gets a
+  fresh worker.
+- **Patched ESPHome components in `components/`.** They load through `external_components`:
+  - `mipi_dsi`: the stock driver waited forever for a transfer-done signal, even when the draw had failed. The patched
+    version waits at most 500 ms.
+  - `lvgl`: the P4 PPA rotation was blocking and could hang. The patched version uses non-blocking PPA with a timeout,
+    then falls back to CPU rotation.
+
+  Both are copies of **ESPHome 2026.11.2** with small patches. When you upgrade ESPHome, diff them against the new
+  version in `site-packages/esphome/components/` and carry the patches over.
+- **A flat UI.** No gradients, shadows or animations; colours are opaque and pre-mixed; page swipes switch instantly.
+- **Crash breadcrumb.** `deck_crumb.h` runs a watcher on the other core that records which component blocked the main
+  loop. After a watchdog reboot, the log shows `Main loop was stuck before the last reboot in: …`.
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| Boot loop, black screen, `Brownout detector was triggered` | Power supply. Use a 5 V / 2 A+ wall adapter, not a PC port |
+| Horizontal lines on the screen | Wrong `panel_model` (V2 or not) |
+| Guru Meditation right after the bootloader | `engineering_sample` in `device/jc8012p4a1.yaml`: `false` for current chips (ROM `esp32p4-eco7`) |
+| No touch | The touch component must be espcontrol's `gsl3680`, which is already configured. ESPHome's built-in model loads the wrong firmware |
+| PC buttons do nothing, PC dot red | The agent isn't running, the firewall blocks it, or the PC's IP changed. Check `agent.log` and `pc.host` |
+| HA tiles show state but taps do nothing | Turn on "Allow the device to perform Home Assistant actions" (see above) |
+| Wi-Fi never connects | Update the C6 firmware from the panel's *Wi-Fi Co-processor Firmware* entity in HA |
+| No logs over USB | Use the P4 native USB port (VID 303A), not the CH340 one |
+
+## Project layout
+
+| Path | What |
+|---|---|
+| `deckgen.py` | dashboard importer, firmware generator (`build`), mockups (`preview`) |
+| `deck.example.yaml` | starting config; copy it to `deck.yaml` |
+| `device/jc8012p4a1.yaml` | board hardware: pins, display, Wi-Fi co-processor, touch, backlight |
+| `deck_helpers.h`, `deck_lvgl.h` | C++ helpers: formatting, Hebrew reordering, label fitting, theme recolouring |
+| `deck_net.h` | async HTTP worker for the PC agent |
+| `deck_crumb.h` | hang breadcrumb + performance probe |
+| `components/` | patched ESPHome `lvgl` and `mipi_dsi` (see above) |
+| `pc_agent.py`, `deck_editor.html` | PC agent and its editor |
+| `fonts/` | Heebo, Material Design Icons, Simple Icons |
+| `example_dashboard.yaml` | sample HA dashboard for trying the importer |
+
+Generated, and not committed: `smartdeck.yaml`, `pc_layout.json` (your live PC buttons), `pc_icons.json`,
+`pc_brand_colors.json`, `preview/`.
+
+## Credits and licenses
+
+- [ESPHome](https://esphome.io) and [LVGL](https://lvgl.io). The files in `components/` are modified copies of ESPHome
+  components and keep ESPHome's licenses (MIT for Python, GPLv3 for C++).
+- GSL3680 touch driver: [jtenniswood/espcontrol](https://github.com/jtenniswood/espcontrol).
+- Fonts: [Heebo](https://fonts.google.com/specimen/Heebo) (OFL), [Material Design Icons](https://pictogrammers.com)
+  (Apache 2.0), [Simple Icons](https://simpleicons.org) (CC0, see `fonts/SimpleIcons-LICENSE.md`). Brand icons are
+  trademarks of their owners.

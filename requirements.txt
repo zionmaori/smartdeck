@@ -1,0 +1,10 @@
+# firmware build (deckgen.py)
+esphome==2026.11.2   # components/ holds patched copies of this version's lvgl + mipi_dsi
+pyyaml
+websockets          # deckgen.py import --url (live HA dashboard import)
+pillow              # wallpaper / preview rendering, if you use them
+
+# PC agent (pc_agent.py, Windows)
+pycaw               # mic / speaker mute tiles, music volume
+psutil              # PC stats widget
+winrt-Windows.Media.Control   # Music screen: now playing (Windows media session)

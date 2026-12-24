@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SmartDeck Editor</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+@font-face { font-family: MDI; src: url(/fonts/mdi.ttf); }
+@font-face { font-family: SI; src: url(/fonts/si.ttf); }
+.si { font-family: SI !important; font-size: .9em; }
+:root { --bg:#0B0F1E; --card:#161B2C; --tile:#1C2030; --line:#2E3347; --text:#F8FAFC; --muted:#9AA3B2; --teal:#2DD4BF; --red:#F87171; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 "Segoe UI", system-ui, sans-serif; }
+.i { font-family: MDI; font-style: normal; line-height: 1; }
+header { display:flex; align-items:center; gap:14px; padding:16px 24px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); z-index:5; }
+header h1 { font-size:20px; margin:0; font-weight:600; }
+header .sp { flex:1; }
+#status { color:var(--muted); font-size:14px; }
+button { font:inherit; color:var(--text); background:var(--tile); border:1px solid var(--line); border-radius:12px; padding:9px 16px; cursor:pointer; display:inline-flex; align-items:center; gap:8px; }
+button:hover { border-color:#4A5068; }
+button.pri { background:var(--teal); color:#06201C; border:0; font-weight:600; }
+button.pri:disabled { opacity:.4; cursor:default; }
+button.danger { color:var(--red); }
+main { display:grid; grid-template-columns: minmax(0, 1fr) 420px; gap:24px; padding:24px; align-items:start; }
+.deck { background:var(--pbg, #0E1324); border:1px solid var(--line); border-radius:24px; padding:18px; }
+.deck .hint { color:var(--muted); font-size:13px; margin:0 0 12px 4px; }
+.grid { display:grid; grid-template-columns: repeat(var(--cols, 6), minmax(0, 1fr)); gap:12px; }
+.left { display:flex; flex-direction:column; gap:24px; min-width:0; }
+.deck h3 { margin:0 0 4px 4px; font-size:16px; display:flex; align-items:center; gap:8px; }
+.mgrid { display:grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap:12px; }
+.mgrid .slot { aspect-ratio: 266/160; }
+.mgrid .slot:not(.empty) { align-items:flex-start !important; justify-content:flex-end !important; gap:4px !important; }
+.mgrid .slot .chip { position:absolute; top:12px; left:12px; }
+.mgrid .slot .nm { text-align:left; }
+.slot { aspect-ratio: var(--aspect, 189/182); border-radius:18px; background:var(--ptile, var(--tile)); border:2px solid var(--pline, var(--line)); padding:12px; position:relative; cursor:pointer; user-select:none; min-width:0; overflow:hidden; }
+.slot.sel { border-color:var(--teal); box-shadow:0 0 0 3px rgba(45,212,191,.25); }
+.slot.empty { background:transparent; border-style:dashed; display:flex; align-items:center; justify-content:center; color:var(--muted); }
+.slot.drag { opacity:.35; }
+.slot.over { border-color:var(--teal); border-style:solid; }
+.slot:not(.empty) { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; }
+.slot .chip { width:var(--chip, 52px); height:var(--chip, 52px); border-radius:50%; font-size:calc(var(--chip, 52px) * .58) !important; background:var(--pchip, #2A2F42); display:flex; align-items:center; justify-content:center; font-size:30px; }
+.slot .nm { max-width:100%; font-weight:600; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.slot .sb { font-size:12px; color:var(--muted); margin-top:-6px; }
+.panel { background:var(--card); border:1px solid var(--line); border-radius:24px; padding:20px; position:sticky; top:84px; }
+.panel h2 { margin:0 0 14px; font-size:17px; }
+label { display:block; color:var(--muted); font-size:13px; margin:14px 0 6px; }
+input, select { width:100%; font:inherit; color:var(--text); background:#0E1324; border:1px solid var(--line); border-radius:10px; padding:9px 12px; }
+input:focus, select:focus { outline:none; border-color:var(--teal); }
+.row { display:flex; gap:8px; }
+.row > input { flex:1; }
+.itabs { display:flex; gap:6px; margin-top:8px; }
+.itabs button { padding:5px 12px; font-size:13px; border-radius:9px; }
+.itabs button.on { background:var(--teal); color:#06201C; border-color:var(--teal); }
+.icons { display:grid; grid-template-columns: repeat(8, 1fr); gap:6px; max-height:176px; overflow:auto; margin-top:8px; padding:4px; background:#0E1324; border:1px solid var(--line); border-radius:10px; }
+.icons div { aspect-ratio:1; display:flex; align-items:center; justify-content:center; font-size:22px; border-radius:8px; cursor:pointer; }
+.icons div:hover { background:#232839; }
+.icons div.on { background:var(--teal); color:#06201C; }
+.colors { display:flex; gap:8px; flex-wrap:wrap; }
+.colors div { width:28px; height:28px; border-radius:14px; cursor:pointer; border:2px solid transparent; }
+.colors div.on { border-color:#fff; }
+.actions { display:flex; gap:8px; margin-top:18px; }
+.ex { color:var(--muted); font-size:12px; margin-top:6px; }
+.empty-panel { color:var(--muted); text-align:center; padding:40px 10px; }
+.slot.w:not(.empty) { flex-direction:row; justify-content:flex-start; gap:14px; padding:12px 16px; border-color:color-mix(in srgb, var(--teal) 45%, var(--pline, var(--line))); }
+.slot.w.sel { border-color:var(--teal); }
+.slot.w .tx { min-width:0; display:flex; flex-direction:column; }
+.slot.w .vv { font-weight:600; font-size:17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.slot.w .cp { font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.slot.w.one:not(.empty) { flex-direction:column; justify-content:center; gap:6px; text-align:center; }
+.slot.w.one .tx { align-items:center; max-width:100%; }
+.slot.nofit { border-color:var(--red) !important; border-style:dashed !important; opacity:.6; }
+.wbadge { position:absolute; top:6px; right:8px; font-size:10px; color:var(--teal); letter-spacing:.5px; }
+/* tile contents scale with the tile (the app window is only ~1280 px wide) */
+.grid .slot { container-type: inline-size; padding:6px; }
+.grid .slot:not(.empty) { gap:min(10px, 4cqw); }
+.grid .slot .chip { flex:none; width:min(var(--chip, 52px), 34cqw); height:min(var(--chip, 52px), 34cqw); font-size:min(calc(var(--chip, 52px) * .58), 20cqw) !important; }
+.grid .slot .nm { font-size:clamp(11px, 12cqw, 15px); }
+.grid .slot .sb { font-size:clamp(10px, 9cqw, 12px); margin-top:-2px; }
+.grid .slot.w:not(.one) .chip { width:min(var(--chip, 52px), 17cqw); height:min(var(--chip, 52px), 17cqw); font-size:10cqw !important; }
+.grid .slot.w .vv { font-size:clamp(12px, 7cqw, 17px); }
+.grid .slot.w.one .vv { font-size:clamp(11px, 13cqw, 17px); }
+.grid .slot.w.one .cp { font-size:clamp(9px, 9cqw, 12px); }
+.grid .slot.w.one .chip { width:min(40px, 26cqw); height:min(40px, 26cqw); font-size:15cqw !important; }
+.grid .slot.w.one .wbadge { display:none; }
+.grid .slot.w:not(.one) .wbadge { font-size:9px; top:4px; right:6px; }
+@media (max-width: 1100px) { main { grid-template-columns: minmax(0, 1fr); } .panel { position:static; } }
+.deck { color:var(--ptext, var(--text)); }
+.deck .hint, .slot .sb, .slot.w .cp, .slot.empty { color:var(--pmuted, var(--muted)) !important; }
+kbd { background:#0E1324; border:1px solid var(--line); border-radius:6px; padding:1px 6px; font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <span class="i" style="font-size:26px;color:var(--teal)">&#xF0379;</span>
+  <h1>SmartDeck Editor</h1>
+  <span id="status">Loading…</span>
+  <span class="sp"></span>
+  <label style="margin:0;color:var(--muted)">Theme</label>
+  <select id="theme" style="width:auto"></select>
+  <label style="margin:0;color:var(--muted)">Grid</label>
+  <select id="gridsel" style="width:auto"></select>
+  <label style="margin:0;color:var(--muted)">Icons</label>
+  <select id="iconsel" style="width:auto"><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option></select>
+  <button id="revert">Undo changes</button>
+  <button id="save" class="pri" disabled>Save to panel</button>
+</header>
+<main>
+  <div class="left">
+  <section class="deck">
+    <p class="hint">Drag tiles to rearrange · click a tile to edit · click an empty slot to add. The panel updates a few seconds after you save.</p>
+    <div class="grid" id="grid"></div>
+  </section>
+  <section class="deck">
+    <h3><span class="i" style="color:#F87171">&#xF0CB8;</span>Music playlists</h3>
+    <p class="hint">Shown on the panel's Music screen (up to 6). Tapping one starts it in YouTube Music on this PC.</p>
+    <div class="mgrid" id="mgrid"></div>
+  </section>
+  </div>
+  <aside class="panel" id="panel"><div class="empty-panel">Select a tile to edit it,<br>or click an empty slot to add one.</div></aside>
+</main>
+<script>
+const GRIDS = [[4, 2], [4, 3], [5, 3], [6, 3], [6, 4], [8, 3]];
+let grid = { cols: 6, rows: 3 }, icon = "m";
+let MAX = 18, cellW = 189, cellH = 182;
+const COLORS = ["#2DD4BF", "#38BDF8", "#60A5FA", "#A78BFA", "#F472B6", "#F87171", "#FB923C", "#FBBF24", "#34D399", "#D97757", "#94A3B8"];
+const MEDIA = [["play_pause", "Play / Pause"], ["next", "Next track"], ["prev", "Previous track"], ["volume_up", "Volume up"],
+               ["volume_down", "Volume down"], ["mute", "Mute speakers"], ["stop", "Stop"]];
+const TYPES = [["open", "Open an app, file, folder or URL"], ["browser", "Open the default browser"], ["keys", "Press a key combination"],
+               ["media", "Media key"], ["run", "Run a command"], ["type", "Type text"], ["mic", "Mute / unmute a microphone"], ["speaker", "Mute / unmute the speakers"]];
+const WTYPES = [["w:stats", "Widget · PC stats (CPU / RAM / GPU)"], ["w:np", "Widget · Now playing"], ["w:ha", "Widget · Home Assistant value"]];
+const MAXPL = 6, MAXSLOTS = 24;
+let tiles = [], music = [], saved = "", icons = {}, brand = {}, themes = {}, theme = "Midnight", sel = -1, dragFrom = -1, entities = [];
+const span = (t) => t && t.widget && t.span === 2 ? 2 : 1;
+// where every tile lands - same rule as the panel's flex wrap: a 2-wide tile that doesn't fit the row moves to the next one
+function place(cols = grid.cols) {
+  let c = 0, r = 0;
+  return tiles.map((t) => { const s = Math.min(span(t), cols); if (c + s > cols) { c = 0; r++; } const p = { c, r, s }; c += s; if (c >= cols) { c = 0; r++; } return p; });
+}
+const fits = (cols, rows) => tiles.length <= MAXSLOTS && place(cols).every((p) => p.r < rows);
+let selKind = "tile";   // "tile" = PC shortcut, "pl" = music playlist
+
+const $ = (q) => document.querySelector(q);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const glyph = (name) => icons[name] ? String.fromCodePoint(parseInt(icons[name], 16)) : "";
+const ink = (c) => !c || c.toUpperCase() === "#F8FAFC" ? "var(--ptext, #F8FAFC)" : esc(c);
+const fcls = (name) => String(name).startsWith("si:") ? "si" : "";   // brand logos use the Simple Icons font
+let itab = "brands";
+
+function typeOf(a) {
+  if (Array.isArray(a)) return "run";
+  if ("mic" in a) return "mic";
+  if ("speaker" in a) return "speaker";
+  if ("browser" in a) return "browser";
+  if ("keys" in a) return MEDIA.some(([k]) => k === a.keys.split(",")[0].trim()) ? "media" : "keys";
+  if ("open" in a || "url" in a) return "open";
+  if ("type" in a) return "type";
+  return "run";
+}
+function autoSub(a) {
+  const t = typeOf(a);
+  if (t === "mic") return "Microphone";
+  if (t === "speaker") return "Sound";
+  if (t === "media") return "Media key";
+  if (t === "keys") return a.keys.split(",")[0].split("+").map((k) => k.length > 1 ? k[0].toUpperCase() + k.slice(1).replace("_", " ") : k.toUpperCase()).join(" + ");
+  if (t === "open" || t === "browser") return "Open";
+  if (t === "type") return "Types text";
+  return "Run";
+}
+function state() { return JSON.stringify({ tiles, theme, music, grid, icon }); }
+// same maths as the panel: 1224 x 584 px area, 18 px gaps
+function applyGrid() {
+  MAX = grid.cols * grid.rows;
+  const w = (1224 - (grid.cols - 1) * 18) / grid.cols, h = (584 - (grid.rows - 1) * 18) / grid.rows;
+  cellW = w; cellH = h;
+  const g = $("#grid").style;
+  g.setProperty("--cols", grid.cols); g.setProperty("--aspect", `${w}/${h}`);
+  g.setProperty("--chip", `${Math.round({ s: 40, m: 52, l: 68 }[icon] * Math.min(1, w / 189, h / 182 * 1.15))}px`);
+}
+function dirty() { return state() !== saved; }
+function applyTheme() {
+  const t = themes[theme]; if (!t) return;
+  document.querySelectorAll(".deck").forEach((el) => { const d = el.style;
+    d.setProperty("--pbg", t.bg); d.setProperty("--ptile", t.tile); d.setProperty("--pline", t.border); d.setProperty("--pchip", t.chip);
+    d.setProperty("--ptext", t.text || "#F8FAFC"); d.setProperty("--pmuted", t.muted || "#9AA3B2"); });
+}
+function renderMusic() {
+  const g = $("#mgrid");
+  g.innerHTML = "";
+  for (let i = 0; i < MAXPL; i++) {
+    const p = music[i];
+    const d = document.createElement("div");
+    d.className = "slot" + (p ? "" : " empty") + (selKind === "pl" && i === sel ? " sel" : "");
+    if (p) {
+      d.innerHTML = `<div class="chip i ${fcls(p.icon)}" style="color:${ink(p.color || brand[p.icon])}">${glyph(p.icon)}</div><div class="nm">${esc(p.name)}</div><div class="sb">${/list=RD/.test(p.url) ? "Mix" : "Playlist"}</div>`;
+    } else {
+      d.innerHTML = i === music.length ? `<span class="i" style="font-size:28px">&#xF0415;</span>` : "";
+    }
+    d.onclick = () => {
+      if (!p) { if (music.length >= MAXPL || i !== music.length) return;
+                music.push({ name: "New playlist", icon: "playlist-music", color: "#F87171", url: "" }); sel = music.length - 1; refreshSave(); }
+      else sel = i;
+      selKind = "pl"; renderGrid(); renderMusic(); renderPanel();
+    };
+    g.appendChild(d);
+  }
+}
+function setStatus(msg) { $("#status").textContent = msg; }
+function refreshSave() { $("#save").disabled = !dirty(); if (dirty()) setStatus("Unsaved changes"); }
+
+// preview of a widget tile, with sample values (the panel fills in live ones)
+function widgetHtml(t, s) {
+  const w = t.widget, one = s === 1;
+  const ic = w.type === "np" ? "pause" : t.icon, col = w.type === "np" ? "#5EEAD4" : (t.color || brand[t.icon] || "#F8FAFC");
+  const [v, c] = w.type === "stats" ? (one ? ["CPU 23%", "RAM 61%"] : ["CPU 23% · RAM 61%", "GPU 40% · 55°C"])
+               : w.type === "np" ? (one ? ["Playing", "Song title"] : ["Song title", "Artist"])
+               : [`21.5${w.unit ? " " + w.unit : ""}`, t.name];
+  return `<span class="wbadge">WIDGET</span><div class="chip i ${fcls(ic)}" style="color:${esc(col)};flex:none">${glyph(ic)}</div>
+          <div class="tx"><div class="vv">${esc(v)}</div><div class="cp">${esc(c)}</div></div>`;
+}
+function renderGrid() {
+  const g = $("#grid");
+  g.innerHTML = "";
+  const pos = place(), used = new Set();
+  pos.forEach((p) => { for (let k = 0; k < p.s; k++) used.add(p.r * grid.cols + p.c + k); });
+  const last = pos.length ? pos[pos.length - 1] : null;
+  const nextCell = last ? last.r * grid.cols + last.c + last.s : 0;      // where a new 1-wide tile would go
+  const items = tiles.map((t, i) => ({ i, t, p: pos[i] }));
+  for (let cell = 0; cell < grid.cols * grid.rows; cell++)
+    if (!used.has(cell)) items.push({ i: -1, p: { c: cell % grid.cols, r: Math.floor(cell / grid.cols), s: 1 }, add: cell === nextCell && tiles.length < MAXSLOTS });
+  for (const { i, t, p, add } of items) {
+    const d = document.createElement("div");
+    const wide = t && t.widget;
+    d.className = "slot" + (t ? "" : " empty") + (wide ? " w" + (p.s === 1 ? " one" : "") : "") + (t && p.r >= grid.rows ? " nofit" : "")
+                + (t && selKind === "tile" && i === sel ? " sel" : "");
+    d.style.gridColumn = `${p.c + 1} / span ${p.s}`; d.style.gridRow = p.r + 1;
+    if (p.s === 2) d.style.aspectRatio = `${2 * cellW + 18}/${cellH}`;
+    if (t && p.r >= grid.rows) d.title = "Doesn't fit this grid - not shown on the panel";
+    if (t) {
+      d.draggable = true;
+      d.innerHTML = wide ? widgetHtml(t, p.s) :
+        `<div class="chip i ${fcls(t.icon)}" style="color:${ink(t.color || brand[t.icon])}">${glyph(t.icon)}</div><div class="nm">${esc(t.name)}</div>${t.sub ? `<div class="sb">${esc(t.sub)}</div>` : ""}`;
+    } else {
+      d.innerHTML = add ? `<span class="i" style="font-size:28px">&#xF0415;</span>` : "";
+    }
+    d.onclick = () => {
+      if (!t) { if (!add) return; tiles.push({ name: "New shortcut", sub: "", icon: "apps", color: "#2DD4BF", action: { open: "" } }); sel = tiles.length - 1; refreshSave(); }
+      else sel = i;
+      selKind = "tile"; renderGrid(); renderMusic(); renderPanel();
+    };
+    d.ondragstart = (e) => { dragFrom = i; d.classList.add("drag"); e.dataTransfer.effectAllowed = "move"; };
+    d.ondragend = () => { d.classList.remove("drag"); document.querySelectorAll(".over").forEach((x) => x.classList.remove("over")); };
+    d.ondragover = (e) => { if (dragFrom >= 0) { e.preventDefault(); d.classList.add("over"); } };
+    d.ondragleave = () => d.classList.remove("over");
+    d.ondrop = (e) => {
+      e.preventDefault();
+      if (dragFrom < 0) return;
+      const to = i < 0 ? tiles.length - 1 : Math.min(i, tiles.length - 1);
+      const [moved] = tiles.splice(dragFrom, 1);
+      tiles.splice(to, 0, moved);
+      sel = to; dragFrom = -1; selKind = "tile";
+      refreshSave(); renderGrid(); renderPanel();
+    };
+    g.appendChild(d);
+  }
+}
+
+function field(type, a) {
+  if (type === "open") return `<label>App, file, folder or URL</label><div class="row"><input id="f_open" value="${esc(a.open ?? a.url ?? "")}" placeholder="code   ·   C:\\Program Files\\App\\app.exe   ·   https://…"><button id="browse">Browse…</button></div>
+      <div class="ex">Examples: <kbd>code</kbd> <kbd>wt</kbd> <kbd>spotify:</kbd> <kbd>steam://open/main</kbd> <kbd>shell:Downloads</kbd> <kbd>https://github.com</kbd></div>`;
+  if (type === "browser") return `<label>URL (leave empty to just open the browser)</label><input id="f_browser" value="${esc(a.browser ?? "")}" placeholder="https://chatgpt.com">`;
+  if (type === "keys") return `<label>Key combination</label><div class="row"><input id="f_keys" value="${esc(a.keys ?? "")}" placeholder="ctrl+shift+m"><button id="record">Record</button></div>
+      <div class="ex">Click Record, then press the shortcut. Separate a sequence with commas: <kbd>ctrl+c, ctrl+v</kbd></div>`;
+  if (type === "media") return `<label>Media key</label><select id="f_media">${MEDIA.map(([k, n]) => `<option value="${k}" ${String(a.keys || "").startsWith(k) ? "selected" : ""}>${n}</option>`).join("")}</select>`;
+  if (type === "run") return `<label>Command</label><input id="f_run" value="${esc(Array.isArray(a) ? "" : (a.run ?? ""))}" placeholder='wt new-tab cmd /k claude'>
+      <div class="ex">Runs like the Windows Run box / cmd. Examples: <kbd>wt new-tab cmd /k claude</kbd> <kbd>rundll32.exe user32.dll,LockWorkStation</kbd></div>`;
+  if (type === "type") return `<label>Text to type</label><input id="f_type" value="${esc(a.type ?? "")}" placeholder="Best regards, Alex">`;
+  if (type === "speaker") return `<div class="ex" style="margin-top:14px">Mutes / unmutes your default speakers or headphones (Windows master volume). The tile turns red while muted.</div>`;
+  if (type === "mic") return `<label>Microphone name (part of it)</label><input id="f_mic" value="${esc(a.device ?? "")}" placeholder="Yeti  (empty = default mic)">
+      <div class="ex">Mutes/unmutes system-wide. The tile turns red while muted.</div>`;
+  return "";
+}
+
+function readAction(type) {
+  const v = (id) => ($(id)?.value ?? "").trim();
+  if (type === "open") { const x = v("#f_open"); return /^https?:/i.test(x) ? { url: x } : { open: x }; }
+  if (type === "browser") return { browser: v("#f_browser") };
+  if (type === "keys") return { keys: v("#f_keys").toLowerCase() };
+  if (type === "media") return { keys: v("#f_media") };
+  if (type === "run") return { run: v("#f_run") };
+  if (type === "type") return { type: $("#f_type")?.value ?? "" };
+  if (type === "mic") return { mic: "toggle", device: v("#f_mic") };
+  if (type === "speaker") return { speaker: "toggle" };
+  return {};
+}
+
+// icon search/list + colour swatches in the side panel, for a tile or a playlist (t), then rerender()
+function wireIconsColors(t, rerender) {
+  const drawIcons = () => {
+    const q = $("#f_isearch").value.trim().toLowerCase();
+    const list = Object.keys(icons).filter((n) => q ? n.includes(q) : (itab === "brands") === n.startsWith("si:"));
+    $("#iconlist").innerHTML = list.map((n) =>
+      `<div class="i ${fcls(n)} ${n === t.icon ? "on" : ""}" title="${n.replace("si:", "")}" data-n="${n}" style="${n !== t.icon && brand[n] ? `color:${brand[n]}` : ""}">${glyph(n)}</div>`).join("")
+      || `<div style="grid-column:1/-1;color:var(--muted);font-size:13px;padding:8px">No icon called “${esc(q)}”</div>`;
+    document.querySelectorAll(".itabs button").forEach((b) => b.classList.toggle("on", !q && b.dataset.t === itab));
+    $("#iconlist").querySelectorAll("div[data-n]").forEach((d) => d.onclick = () => {
+      t.icon = d.dataset.n;
+      if (brand[t.icon]) t.color = brand[t.icon];          // logos take their brand colour
+      drawIcons(); drawColors(); refreshSave(); rerender();
+    });
+  };
+  const drawColors = () => {
+    const opts = [...new Set([...(brand[t.icon] ? [brand[t.icon]] : []), "#F8FAFC", ...COLORS])];
+    $("#colors").innerHTML = opts.map((c) => `<div style="background:${c}" class="${c === t.color ? "on" : ""}" data-c="${c}" title="${c === brand[t.icon] ? "Brand colour" : c}"></div>`).join("");
+    $("#colors").querySelectorAll("div").forEach((d) => d.onclick = () => { t.color = d.dataset.c; drawColors(); refreshSave(); rerender(); });
+  };
+  $("#f_isearch").oninput = drawIcons;
+  document.querySelectorAll(".itabs button").forEach((b) => b.onclick = () => { itab = b.dataset.t; $("#f_isearch").value = ""; drawIcons(); });
+  drawIcons();
+  drawColors();
+}
+
+function renderPlaylistPanel(p, t) {
+  p.innerHTML = `<h2>Edit playlist</h2>
+    <label>Name</label><input id="f_name" maxlength="40" value="${esc(t.name)}">
+    <label>YouTube Music link</label><input id="f_url" value="${esc(t.url)}" placeholder="https://music.youtube.com/playlist?list=…">
+    <div class="ex">In YouTube Music open the playlist / mix, then <b>⋮ › Share › Copy link</b> (or copy the address bar). Liked music: <kbd>https://music.youtube.com/playlist?list=LM</kbd></div>
+    <label>Icon</label><input id="f_isearch" placeholder="Search icons (heart, music, fire, youtubemusic…)">
+    <div class="itabs"><button data-t="brands">App logos</button><button data-t="symbols">Symbols</button></div>
+    <div class="icons" id="iconlist"></div>
+    <label>Icon colour</label><div class="colors" id="colors"></div>
+    <div class="actions"><button id="test"><span class="i">&#xF040A;</span>Play on PC</button><span style="flex:1"></span><button id="del" class="danger"><span class="i">&#xF01B4;</span>Delete</button></div>`;
+  const update = () => { t.name = $("#f_name").value; t.url = $("#f_url").value.trim(); refreshSave(); renderMusic(); };
+  $("#f_name").oninput = update;
+  $("#f_url").oninput = update;
+  itab = String(t.icon).startsWith("si:") ? "brands" : "symbols";
+  wireIconsColors(t, renderMusic);
+  $("#test").onclick = async () => {
+    if (!t.url) { setStatus("Paste the playlist link first"); return; }
+    setStatus("Starting…");
+    const r = await fetch("/api/test", { method: "POST", body: JSON.stringify({ name: t.name, action: { ytm: t.url } }) }).then((x) => x.json()).catch(() => ({ ok: false }));
+    setStatus(r.ok ? `Opened “${t.name}” in YouTube Music` : `Error: ${r.error || "agent not reachable"}`);
+  };
+  $("#del").onclick = () => { music.splice(sel, 1); sel = -1; refreshSave(); renderMusic(); renderPanel(); };
+}
+
+const WDEF = { stats: { name: "PC stats", icon: "speedometer", color: "#5EEAD4", span: 2 },
+               np: { name: "Now playing", icon: "music", color: "#5EEAD4", span: 2 },
+               ha: { name: "Temperature", icon: "thermometer", color: "#FBBF24", span: 1 } };
+function makeWidget(t, type) {
+  const d = WDEF[type];
+  delete t.action;
+  const was = t.widget ? t.widget.type : null;
+  t.widget = { type, entity: t.widget?.entity || "", unit: t.widget?.unit || "" };
+  if (was !== type) {
+    Object.assign(t, { name: d.name, icon: d.icon, color: d.color, sub: "" });
+    if (type === "ha" && entities.length && !t.widget.entity) { t.widget.entity = entities[0].entity; t.name = entities[0].name; }
+    t.span = d.span;
+    if (!fits(grid.cols, grid.rows)) t.span = 1;
+  }
+  refreshSave(); renderGrid(); renderPanel();
+}
+function renderWidgetPanel(p, t) {
+  const w = t.widget;
+  const ents = entities.map((e) => `<option value="${esc(e.entity)}" ${e.entity === w.entity ? "selected" : ""}>${esc(e.room)} · ${esc(e.name)}</option>`).join("");
+  const known = entities.some((e) => e.entity === w.entity);
+  p.innerHTML = `<h2>Edit widget</h2>
+    <label>What it shows</label><select id="f_type_sel">${TYPES.map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}
+      <optgroup label="Widgets (show live info)">${WTYPES.map(([k, n]) => `<option value="${k}" ${k === "w:" + w.type ? "selected" : ""}>${n}</option>`).join("")}</optgroup></select>
+    <label>Size</label><select id="f_span"><option value="1">1 tile wide</option><option value="2" ${t.span === 2 ? "selected" : ""}>2 tiles wide</option></select>
+    ${w.type === "ha" ? `<label>Home Assistant entity</label><select id="f_ent">${known ? "" : `<option value="${esc(w.entity)}" selected>${esc(w.entity || "choose…")}</option>`}${ents}</select>
+      <div class="ex">Entities from your Home pages (the panel already follows these).</div>
+      <label>Unit (optional)</label><input id="f_unit" maxlength="8" value="${esc(w.unit)}" placeholder="°C   ·   %   ·   W">
+      <label>Caption</label><input id="f_name" maxlength="40" value="${esc(t.name)}">`
+    : `<label>Name (shown in the editor only)</label><input id="f_name" maxlength="40" value="${esc(t.name)}">
+      <div class="ex">${w.type === "stats" ? "Shows CPU, RAM and GPU load + GPU temperature of this PC, every 2 s." : "Shows what's playing on this PC. Tapping it plays / pauses."}</div>`}
+    ${w.type === "np" ? "" : `<label>Icon</label><input id="f_isearch" placeholder="Search icons (thermometer, water, flash…)">
+    <div class="itabs"><button data-t="brands">App logos</button><button data-t="symbols">Symbols</button></div>
+    <div class="icons" id="iconlist"></div>
+    <label>Icon colour</label><div class="colors" id="colors"></div>`}
+    <div class="actions"><span style="flex:1"></span><button id="del" class="danger"><span class="i">&#xF01B4;</span>Delete</button></div>`;
+  $("#f_name").oninput = () => { t.name = $("#f_name").value; refreshSave(); renderGrid(); };
+  $("#f_span").onchange = () => {
+    const old = t.span; t.span = Number($("#f_span").value);
+    if (!fits(grid.cols, grid.rows)) setStatus("That doesn't fit the grid - the tiles marked red won't show on the panel");
+    refreshSave(); renderGrid(); if (old === t.span) return;
+  };
+  if ($("#f_ent")) $("#f_ent").onchange = () => {
+    const prev = entities.find((e) => e.entity === w.entity);
+    w.entity = $("#f_ent").value;
+    const e = entities.find((x) => x.entity === w.entity);
+    if (e && (!t.name || t.name === WDEF.ha.name || (prev && t.name === prev.name))) { t.name = e.name; $("#f_name").value = e.name; }
+    refreshSave(); renderGrid();
+  };
+  if ($("#f_unit")) $("#f_unit").oninput = () => { w.unit = $("#f_unit").value; refreshSave(); renderGrid(); };
+  $("#f_type_sel").onchange = () => {
+    const nt = $("#f_type_sel").value;
+    if (nt.startsWith("w:")) return makeWidget(t, nt.slice(2));
+    delete t.widget; delete t.span;                                   // back to a normal button
+    Object.assign(t, { name: "New shortcut", icon: "apps", color: "#2DD4BF",
+                       action: nt === "mic" ? { mic: "toggle", device: "" } : nt === "speaker" ? { speaker: "toggle" } : nt === "media" ? { keys: "play_pause" } : { [nt === "open" ? "open" : nt]: "" } });
+    refreshSave(); renderGrid(); renderPanel();
+  };
+  if (w.type !== "np") { itab = String(t.icon).startsWith("si:") ? "brands" : "symbols"; wireIconsColors(t, renderGrid); }
+  $("#del").onclick = () => { tiles.splice(sel, 1); sel = -1; refreshSave(); renderGrid(); renderPanel(); };
+}
+
+function renderPanel() {
+  const p = $("#panel");
+  const t = selKind === "pl" ? music[sel] : tiles[sel];
+  if (!t) { p.innerHTML = `<div class="empty-panel">Select a tile or playlist to edit it,<br>or click an empty slot to add one.</div>`; return; }
+  if (selKind === "pl") return renderPlaylistPanel(p, t);
+  if (t.widget) return renderWidgetPanel(p, t);
+  const type = typeOf(t.action);
+  p.innerHTML = `<h2>Edit shortcut</h2>
+    <label>Name</label><input id="f_name" maxlength="40" value="${esc(t.name)}">
+    <label>What it does</label><select id="f_type_sel">${TYPES.map(([k, n]) => `<option value="${k}" ${k === type ? "selected" : ""}>${n}</option>`).join("")}
+      <optgroup label="Widgets (show live info)">${WTYPES.map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</optgroup></select>
+    <div id="f_fields">${field(type, t.action)}</div>
+    <label>Small text under the name (optional)</label><input id="f_sub" maxlength="40" value="${esc(t.sub || "")}" placeholder="leave empty for icon + name only"><span id="autosub" hidden></span>
+    <label>Icon</label><input id="f_isearch" placeholder="Search icons (discord, steam, claude, music…)">
+    <div class="itabs"><button data-t="brands">App logos</button><button data-t="symbols">Symbols</button></div>
+    <div class="icons" id="iconlist"></div>
+    <label>Icon colour</label><div class="colors" id="colors"></div>
+    <div class="actions"><button id="test"><span class="i">&#xF040A;</span>Test on PC</button><span style="flex:1"></span><button id="del" class="danger"><span class="i">&#xF01B4;</span>Delete</button></div>`;
+  const update = () => {
+    t.name = $("#f_name").value;
+    t.sub = $("#f_sub").value;
+    t.action = readAction($("#f_type_sel").value);
+    $("#autosub").textContent = autoSub(t.action);
+    refreshSave(); renderGrid();
+  };
+  const wire = () => {
+    p.querySelectorAll("#f_fields input, #f_fields select").forEach((el) => el.oninput = update);
+    const b = $("#browse");
+    if (b) b.onclick = async () => {
+      setStatus("Choose a file in the window that opened…");
+      const r = await fetch("/api/browse", { method: "POST", body: "{}" }).then((x) => x.json()).catch(() => ({}));
+      if (r.path) { $("#f_open").value = r.path; if (t.name === "New shortcut") $("#f_name").value = r.path.split(/[\\/]/).pop().replace(/\.(exe|lnk|bat|cmd|url)$/i, ""); update(); }
+      setStatus(dirty() ? "Unsaved changes" : "");
+    };
+    const rec = $("#record");
+    if (rec) rec.onclick = () => {
+      rec.textContent = "Press keys…";
+      const h = (e) => {
+        if (["Control", "Shift", "Alt", "Meta"].includes(e.key)) return;
+        e.preventDefault();
+        const mods = [e.ctrlKey && "ctrl", e.shiftKey && "shift", e.altKey && "alt", e.metaKey && "win"].filter(Boolean);
+        let k = e.key.length === 1 ? e.key.toLowerCase() : e.key.toLowerCase().replace("arrow", "").replace("escape", "esc").replace(" ", "space");
+        $("#f_keys").value = [...mods, k].join("+");
+        rec.textContent = "Record";
+        window.removeEventListener("keydown", h, true);
+        update();
+      };
+      window.addEventListener("keydown", h, true);
+    };
+  };
+  wire();
+  $("#f_name").oninput = update;
+  $("#f_sub").oninput = update;
+  $("#f_type_sel").onchange = () => {
+    const nt = $("#f_type_sel").value;
+    if (nt.startsWith("w:")) return makeWidget(t, nt.slice(2));
+    t.action =nt === "mic" ? { mic: "toggle", device: "" } : nt === "speaker" ? { speaker: "toggle" } : nt === "media" ? { keys: "play_pause" } : readAction(nt);
+    $("#f_fields").innerHTML = field(nt, t.action);
+    wire(); update();
+  };
+  wireIconsColors(t, renderGrid);
+  $("#test").onclick = async () => {
+    setStatus("Testing…");
+    const r = await fetch("/api/test", { method: "POST", body: JSON.stringify({ name: t.name, action: t.action }) }).then((x) => x.json()).catch(() => ({ ok: false }));
+    setStatus(r.ok ? `Ran “${t.name}”` : `Error: ${r.error || "agent not reachable"}`);
+  };
+  $("#del").onclick = () => { tiles.splice(sel, 1); sel = -1; refreshSave(); renderGrid(); renderPanel(); };
+}
+
+async function load() {
+  const [lay, ic, bc, th] = await Promise.all([fetch("/api/layout").then((r) => r.json()), fetch("/api/icons").then((r) => r.json()),
+                                           fetch("/api/brandcolors").then((r) => r.json()).catch(() => ({})),
+                                           fetch("/api/themes").then((r) => r.json()).catch(() => ({}))]);
+  entities = await fetch("/api/entities").then((r) => r.json()).catch(() => []);
+  if (!Array.isArray(entities)) entities = entities.entities || [];
+  icons = ic; brand = bc; themes = th; tiles = lay.tiles || []; music = lay.music || []; theme = lay.theme || "Midnight";
+  grid = lay.grid || { cols: 6, rows: 3 }; icon = lay.icon || "m";
+  $("#gridsel").innerHTML = GRIDS.map(([c, r]) => `<option value="${c}x${r}" ${c === grid.cols && r === grid.rows ? "selected" : ""}>${c} × ${r}  (${c * r})</option>`).join("");
+  $("#iconsel").value = icon;
+  applyGrid();
+  $("#theme").innerHTML = Object.keys(themes).map((n) => `<option ${n === theme ? "selected" : ""}>${n}</option>`).join("");
+  applyTheme();
+  saved = state();
+  sel = -1; selKind = "tile"; renderGrid(); renderMusic(); renderPanel(); refreshSave();
+  setStatus(`${tiles.length} tiles · ${music.length} playlists · saved` + (fits(grid.cols, grid.rows) ? "" : " · some tiles don't fit the grid"));
+}
+$("#save").onclick = async () => {
+  const bad = tiles.find((t) => !t.name.trim());
+  if (bad) { setStatus("Every tile needs a name"); return; }
+  if (tiles.some((t) => t.widget && t.widget.type === "ha" && !t.widget.entity)) { setStatus("Choose an entity for the Home Assistant widget"); return; }
+  if (!fits(grid.cols, grid.rows)) { setStatus("Some tiles don't fit the grid (marked red) - make a widget 1 tile wide, delete a tile or pick a bigger grid"); return; }
+  const badPl = music.find((p) => !p.name.trim() || !p.url.trim());
+  if (badPl) { setStatus("Every playlist needs a name and a link"); return; }
+  const r = await fetch("/api/layout", { method: "POST", body: JSON.stringify({ tiles, theme, music, grid, icon }) }).then((x) => x.json()).catch(() => ({ ok: false }));
+  if (r.ok) { saved = state(); refreshSave(); setStatus(`Saved · the panel updates in a few seconds`); }
+  else setStatus(`Save failed: ${r.error || "agent not reachable"}`);
+};
+$("#revert").onclick = () => load();
+$("#theme").onchange = () => { theme = $("#theme").value; applyTheme(); refreshSave(); };
+$("#gridsel").onchange = () => {
+  const [c, r] = $("#gridsel").value.split("x").map(Number);
+  if (!fits(c, r)) {
+    setStatus(`Your tiles don't fit a ${c} × ${r} grid - delete some first`);
+    $("#gridsel").value = `${grid.cols}x${grid.rows}`; return;
+  }
+  grid = { cols: c, rows: r }; applyGrid(); renderGrid(); refreshSave();
+};
+$("#iconsel").onchange = () => { icon = $("#iconsel").value; applyGrid(); refreshSave(); };
+window.onbeforeunload = (e) => { if (dirty()) { e.preventDefault(); return ""; } };
+load().catch(() => setStatus("Can't reach the SmartDeck agent - is pc_agent.py running?"));
+</script>
+</body>
+</html>
