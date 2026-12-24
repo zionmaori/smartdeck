@@ -550,6 +550,30 @@ def pc_actions(spec, n, hint="") -> list:
     }}]
 
 
+OTA_SHOW = (
+    "lv_obj_set_hidden(id(ota_ov), false); lv_obj_move_foreground(id(ota_ov));\n"
+    "lv_label_set_text(id(ota_title), \"System update\");\n"
+    "lv_label_set_text(id(ota_sub), \"Installing the new version - don't unplug the panel\");\n"
+    "lv_obj_set_style_text_color(id(ota_icon), lv_color_hex(0x2DD4BF), 0);\n"
+    "lv_bar_set_value(id(ota_bar), 0, LV_ANIM_OFF); lv_label_set_text(id(ota_pct), \"0%\");\n"
+    "id(backlight_pwm).set_level(std::max(0.5f, id(screen_bri) / 100.0f));   // screen on, even from the screensaver\n"
+    "lv_obj_invalidate(lv_layer_top()); lv_refr_now(nullptr);\n")
+OTA_PROGRESS = (
+    "lv_bar_set_value(id(ota_bar), (int) x, LV_ANIM_OFF);\n"
+    "lv_label_set_text(id(ota_pct), str_sprintf(\"%d%%\", (int) x).c_str());\n"
+    "lv_refr_now(nullptr);   // the loop is busy receiving: draw now\n")
+OTA_END = (
+    "lv_bar_set_value(id(ota_bar), 100, LV_ANIM_OFF); lv_label_set_text(id(ota_pct), \"100%\");\n"
+    "lv_label_set_text(id(ota_title), \"Update installed\");\n"
+    "lv_label_set_text(id(ota_sub), \"Restarting...\");\n"
+    "lv_refr_now(nullptr);\n")
+OTA_ERROR = (
+    "lv_label_set_text(id(ota_title), \"Update failed\");\n"
+    "lv_label_set_text(id(ota_sub), \"Nothing changed - the panel keeps running the current version\");\n"
+    "lv_obj_set_style_text_color(id(ota_icon), lv_color_hex(0xF87171), 0);\n"
+    "lv_refr_now(nullptr);\n")
+
+
 def actions_for(spec, ent, hd_url=None) -> list:
     """Action spec from deck.yaml -> ESPHome actions.
        "light.turn_on"                              HA action on the tile's entity
@@ -787,6 +811,7 @@ def cmd_build(a):
     weather = cfg.get("weather")
 
     icon_glyphs: set[str] = set()
+    icon_glyphs.add(glyph("update"))          # system update screen (ota_screen)
     text_chars: set[str] = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-.,:()/&'!?MutedMic onDoneErrorPC offlineSent·…%0123456789 Good morning afternoon evening night,WiFi-NoHome")
     for g in ["thermostat", "minus", "plus", "power", "fire", "home-assistant", "wifi", "wifi-off", "skip-previous", "play", "pause", "skip-next", "volume-high",
               "volume-low", "close", "brightness-6", "lightbulb-off-outline", "music", "lightbulb", "dots-horizontal",
@@ -1672,6 +1697,26 @@ def cmd_build(a):
                                                     {"label": {"id": "air_mute_lbl", "text": "Mute mic", "text_font": "font_chip"}}],
                                         "on_click": [{"lambda": 'deck_net_send(DECK_NET_VOL, 0, "/air/mute", true);'}]}},
                         ]}}
+
+    def ota_screen():
+        """Full-screen 'System update' while new firmware is being installed (shown by the ota triggers)."""
+        return {"obj": {"id": "ota_ov", "hidden": True, "width": Raw("100%"), "height": Raw("100%"), "radius": 0, "border_width": 0,
+                        "bg_color": Raw("0x05070C"), "bg_opa": "COVER", "text_color": Raw(C_TEXT), "scrollable": False,
+                        "scrollbar_mode": "OFF", "clickable": True,
+                        "widgets": [
+                            {"label": {"id": "ota_icon", "text": glyph("update"), "text_font": "icon_lg", "text_color": Raw(C_TEAL),
+                                       "align": "CENTER", "y": -170}},
+                            {"label": {"id": "ota_title", "text": "System update", "text_font": "font_xl", "align": "CENTER", "y": -70}},
+                            {"label": {"id": "ota_sub", "text": "Installing the new version - don't unplug the panel",
+                                       "text_font": "font_md", "text_color": Raw(C_MUTED), "align": "CENTER", "y": 0,
+                                       "width": 1100, "text_align": "CENTER", "long_mode": "WRAP"}},
+                            {"bar": {"id": "ota_bar", "align": "CENTER", "y": 80, "width": 720, "height": 14, "radius": 7,
+                                     "min_value": 0, "max_value": 100, "value": 0,
+                                     "bg_color": Raw("0xFFFFFF"), "bg_opa": "10%",
+                                     "indicator": {"bg_color": Raw(C_TEAL), "bg_opa": "COVER", "radius": 7}}},
+                            {"label": {"id": "ota_pct", "text": "0%", "text_font": "font_lg", "align": "CENTER", "y": 130}},
+                            {"label": {"text": "The panel restarts by itself when it's done", "text_font": "font_sm",
+                                       "text_color": Raw("0x4B5563"), "align": "BOTTOM_MID", "y": -30}}]}}
 
     def idle_clock():
         return {"obj": {"id": "idle_clk", "hidden": True, "width": Raw("100%"), "height": Raw("100%"), "radius": 0, "border_width": 0,
@@ -2737,7 +2782,11 @@ def cmd_build(a):
                 "homeassistant_services": True},
                 # (HA dot is set by the 3s interval: client connect/disconnect events also fire for
                 #  `esphome logs` / dashboard clients, which turned the dot red while HA was still connected)
-        "ota": [{"platform": "esphome", "password": Secret("ota_password")}],
+        "ota": [{"platform": "esphome", "password": Secret("ota_password"),
+                 "on_begin": [{"lambda": OTA_SHOW}],
+                 "on_progress": [{"lambda": OTA_PROGRESS}],
+                 "on_end": [{"lambda": OTA_END}],
+                 "on_error": [{"lambda": OTA_ERROR}, {"delay": "6s"}, {"lvgl.widget.hide": "ota_ov"}]}],
         # internet time so the clock works even before Home Assistant is connected; HA time as a backup
         "time": [{"platform": "sntp", "id": "ha_time", "timezone": cfg.get("timezone", "Asia/Jerusalem"),
                   "on_time": [{"seconds": 0, "minutes": "/1", "then": [{"script.execute": "update_clock"}]}],
@@ -2977,7 +3026,7 @@ def cmd_build(a):
                 {"id": "round_btn", "bg_color": Raw("0xFFFFFF"), "bg_opa": "12%", "border_width": 0,
                  "shadow_width": 0, "text_color": Raw(C_TEXT)},
             ],
-            "top_layer": {"widgets": top_layer["widgets"] + ([air_bar()] if pc_dynamic else []) + [idle_clock()]},
+            "top_layer": {"widgets": top_layer["widgets"] + ([air_bar()] if pc_dynamic else []) + [idle_clock(), ota_screen()]},
             "pages": lv_pages,
         },
     }
