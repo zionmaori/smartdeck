@@ -26,9 +26,10 @@ static inline void deck_fit(lv_obj_t *l, const std::string &s, int w, std::initi
 // Theme ink: every object whose OWN (local) colour is the current text / muted / backdrop / "glass" colour gets the
 // new one (glass = the white used at low opacity for pills, fields and buttons; dark text colour on light themes).
 // Walks the object tree once per theme change.
-struct DeckInk { lv_color_t text, muted, back, pill; };
+struct DeckInk { lv_color_t text, muted, back, pill, acc, acc2; };   // acc/acc2: the two teal accents (bars/sliders, buttons)
 static inline DeckInk &deck_ink() {
-  static DeckInk ink{lv_color_hex(0xF8FAFC), lv_color_hex(0x9AA3B2), lv_color_hex(0x080B18), lv_color_hex(0xFFFFFF)};
+  static DeckInk ink{lv_color_hex(0xF8FAFC), lv_color_hex(0x9AA3B2), lv_color_hex(0x080B18), lv_color_hex(0xFFFFFF),
+                     lv_color_hex(0x5EEAD4), lv_color_hex(0x2DD4BF)};
   return ink;
 }
 static inline void deck_swap_color(lv_obj_t *o, lv_style_prop_t p, lv_style_selector_t sel, lv_color_t from, lv_color_t to) {
@@ -39,13 +40,16 @@ static inline void deck_swap_color(lv_obj_t *o, lv_style_prop_t p, lv_style_sele
   lv_obj_set_local_style_prop(o, p, nv, sel);
 }
 static inline void deck_recolor_tree(lv_obj_t *o, const DeckInk &from, const DeckInk &to) {
-  static const lv_style_selector_t sels[] = {0, LV_STATE_CHECKED, LV_PART_ITEMS};
+  static const lv_style_selector_t sels[] = {0, LV_STATE_CHECKED, LV_PART_ITEMS, LV_PART_INDICATOR};
   for (lv_style_selector_t sel : sels) {
     deck_swap_color(o, LV_STYLE_TEXT_COLOR, sel, from.text, to.text);
     deck_swap_color(o, LV_STYLE_TEXT_COLOR, sel, from.muted, to.muted);
     deck_swap_color(o, LV_STYLE_BG_COLOR, sel, from.back, to.back);
     deck_swap_color(o, LV_STYLE_BG_COLOR, sel, from.pill, to.pill);
     deck_swap_color(o, LV_STYLE_BORDER_COLOR, sel, from.pill, to.pill);
+    deck_swap_color(o, LV_STYLE_BG_COLOR, sel, from.acc, to.acc);
+    deck_swap_color(o, LV_STYLE_BG_COLOR, sel, from.acc2, to.acc2);
+    deck_swap_color(o, LV_STYLE_TEXT_COLOR, sel, from.acc, to.acc);
   }
   uint32_t n = lv_obj_get_child_count(o);
   for (uint32_t i = 0; i < n; i++) deck_recolor_tree(lv_obj_get_child(o, i), from, to);
@@ -53,7 +57,7 @@ static inline void deck_recolor_tree(lv_obj_t *o, const DeckInk &from, const Dec
 static inline void deck_set_ink(const DeckInk &to, std::initializer_list<lv_obj_t *> roots) {
   DeckInk &cur = deck_ink();
   if (lv_color_eq(cur.text, to.text) && lv_color_eq(cur.muted, to.muted) && lv_color_eq(cur.back, to.back) &&
-      lv_color_eq(cur.pill, to.pill))
+      lv_color_eq(cur.pill, to.pill) && lv_color_eq(cur.acc, to.acc) && lv_color_eq(cur.acc2, to.acc2))
     return;
   for (lv_obj_t *r : roots) deck_recolor_tree(r, cur, to);
   cur = to;

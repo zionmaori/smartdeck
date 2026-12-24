@@ -61,7 +61,7 @@ input:focus, select:focus { outline:none; border-color:var(--teal); }
 .actions { display:flex; gap:8px; margin-top:18px; }
 .ex { color:var(--muted); font-size:12px; margin-top:6px; }
 .empty-panel { color:var(--muted); text-align:center; padding:40px 10px; }
-.slot.w:not(.empty) { flex-direction:row; justify-content:flex-start; gap:14px; padding:12px 16px; border-color:color-mix(in srgb, var(--teal) 45%, var(--pline, var(--line))); }
+.slot.w:not(.empty) { flex-direction:row; justify-content:flex-start; gap:14px; padding:12px 16px; }
 .slot.w.sel { border-color:var(--teal); }
 .slot.w .tx { min-width:0; display:flex; flex-direction:column; }
 .slot.w .vv { font-weight:600; font-size:17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -85,7 +85,25 @@ input:focus, select:focus { outline:none; border-color:var(--teal); }
 .grid .slot.w:not(.one) .wbadge { font-size:9px; top:4px; right:6px; }
 @media (max-width: 1100px) { main { grid-template-columns: minmax(0, 1fr); } .panel { position:static; } }
 .deck { color:var(--ptext, var(--text)); }
+.modes { display:flex; align-items:center; gap:10px; margin-bottom:14px; flex-wrap:wrap; }
+.modes button { border-radius:22px; padding:8px 20px; font-weight:600; display:flex; align-items:center; gap:8px; }
+.modes button.on { background:var(--teal); color:#06201C; border-color:var(--teal); }
+.modes .live { font-size:11px; color:var(--teal); margin-left:4px; }
+.modes .on .live { color:#06201C; }
+.apps { display:flex; align-items:center; gap:10px; flex:1; min-width:340px; }
+.apps label { margin:0; color:var(--muted); white-space:nowrap; font-size:13px; }
+.deck .slot.w { box-shadow: inset 5px 0 0 var(--pacc, #5EEAD4); }   /* panel: widget accent bar */
 .deck .hint, .slot .sb, .slot.w .cp, .slot.empty { color:var(--pmuted, var(--muted)) !important; }
+.cbar { background:var(--card); border:1px solid var(--line); border-radius:24px; padding:16px 20px; }
+.cbar .top { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
+.cbar h3 { margin:0; font-size:16px; }
+.cbar .note { color:var(--muted); font-size:13px; flex:1; }
+.cbar .note.warn { color:#FBBF24; }
+.cparts { display:grid; grid-template-columns:repeat(auto-fit, minmax(128px, 1fr)); gap:10px; }
+.cpart { margin:0; display:flex; align-items:center; gap:10px; color:var(--text); font-size:13px; cursor:pointer; min-width:0; }
+.cpart input { flex:none; width:42px; height:42px; padding:3px; border-radius:12px; cursor:pointer; }
+.cpart small { display:block; color:var(--muted); font-size:11px; }
+.cpart.own small { color:var(--teal); }
 kbd { background:#0E1324; border:1px solid var(--line); border-radius:6px; padding:1px 6px; font-size:12px; }
 </style>
 </head>
@@ -106,7 +124,14 @@ kbd { background:#0E1324; border:1px solid var(--line); border-radius:6px; paddi
 </header>
 <main>
   <div class="left">
+  <section class="cbar">
+    <div class="top"><h3>Colours</h3><span class="note" id="cnote"></span><button id="creset">Reset to theme</button></div>
+    <div class="cparts" id="cparts"></div>
+  </section>
   <section class="deck">
+    <div class="modes"><span id="modetabs" style="display:flex;gap:8px"></span>
+      <div class="apps"><label for="apps">Switches here when these apps are in front</label>
+        <input id="apps" placeholder="code.exe, wt.exe (games are detected by their install folder)"></div></div>
     <p class="hint">Drag tiles to rearrange · click a tile to edit · click an empty slot to add. The panel updates a few seconds after you save.</p>
     <div class="grid" id="grid"></div>
   </section>
@@ -126,10 +151,11 @@ const COLORS = ["#2DD4BF", "#38BDF8", "#60A5FA", "#A78BFA", "#F472B6", "#F87171"
 const MEDIA = [["play_pause", "Play / Pause"], ["next", "Next track"], ["prev", "Previous track"], ["volume_up", "Volume up"],
                ["volume_down", "Volume down"], ["mute", "Mute speakers"], ["stop", "Stop"]];
 const TYPES = [["open", "Open an app, file, folder or URL"], ["browser", "Open the default browser"], ["keys", "Press a key combination"],
-               ["media", "Media key"], ["run", "Run a command"], ["type", "Type text"], ["mic", "Mute / unmute a microphone"], ["speaker", "Mute / unmute the speakers"]];
+               ["media", "Media key"], ["run", "Run a command"], ["type", "Type text"], ["mic", "Mute / unmute a microphone"], ["speaker", "Mute / unmute the speakers"], ["volume", "Volume slider (popup)"], ["soundboard", "Soundboard (popup)"]];
 const WTYPES = [["w:stats", "Widget · PC stats (CPU / RAM / GPU)"], ["w:np", "Widget · Now playing"], ["w:ha", "Widget · Home Assistant value"]];
 const MAXPL = 6, MAXSLOTS = 24;
-let tiles = [], music = [], saved = "", icons = {}, brand = {}, themes = {}, theme = "Midnight", sel = -1, dragFrom = -1, entities = [];
+let mode = 0, modes = [], apps = [], activeMode = 0;
+let tiles = [], music = [], saved = "", icons = {}, brand = {}, themes = {}, theme = "Midnight", colors = {}, sel = -1, dragFrom = -1, entities = [];
 const span = (t) => t && t.widget && t.span === 2 ? 2 : 1;
 // where every tile lands - same rule as the panel's flex wrap: a 2-wide tile that doesn't fit the row moves to the next one
 function place(cols = grid.cols) {
@@ -150,6 +176,8 @@ function typeOf(a) {
   if (Array.isArray(a)) return "run";
   if ("mic" in a) return "mic";
   if ("speaker" in a) return "speaker";
+  if ("volume" in a) return "volume";
+  if ("soundboard" in a) return "soundboard";
   if ("browser" in a) return "browser";
   if ("keys" in a) return MEDIA.some(([k]) => k === a.keys.split(",")[0].trim()) ? "media" : "keys";
   if ("open" in a || "url" in a) return "open";
@@ -160,13 +188,25 @@ function autoSub(a) {
   const t = typeOf(a);
   if (t === "mic") return "Microphone";
   if (t === "speaker") return "Sound";
+  if (t === "volume") return "Volume";
+  if (t === "soundboard") return "Sounds";
   if (t === "media") return "Media key";
   if (t === "keys") return a.keys.split(",")[0].split("+").map((k) => k.length > 1 ? k[0].toUpperCase() + k.slice(1).replace("_", " ") : k.toUpperCase()).join(" + ");
   if (t === "open" || t === "browser") return "Open";
   if (t === "type") return "Types text";
   return "Run";
 }
-function state() { return JSON.stringify({ tiles, theme, music, grid, icon }); }
+function state() { return JSON.stringify({ tiles, theme, colors, music, grid, icon, apps }); }
+const MODE_IC = { "code-braces": "\u{F0169}", "controller": "\u{F02B4}", "party-popper": "\u{F1056}" };
+function renderModes() {
+  $("#modetabs").innerHTML = modes.map((m, i) => `<button data-m="${i}" class="${i === mode ? "on" : ""}"><span class="i">${MODE_IC[m.icon] || ""}</span>${m.name}${i === activeMode ? '<span class="live">● on panel</span>' : ""}</button>`).join("");
+  $("#modetabs").querySelectorAll("button").forEach((b) => b.onclick = () => {
+    const m = +b.dataset.m; if (m === mode) return;
+    if (dirty() && !confirm("Discard the unsaved changes in " + modes[mode].name + "?")) return;
+    mode = m; load();
+  });
+  $("#apps").value = apps.join(", ");
+}
 // same maths as the panel: 1224 x 584 px area, 18 px gaps
 function applyGrid() {
   MAX = grid.cols * grid.rows;
@@ -177,11 +217,48 @@ function applyGrid() {
   g.setProperty("--chip", `${Math.round({ s: 40, m: 52, l: 68 }[icon] * Math.min(1, w / 189, h / 182 * 1.15))}px`);
 }
 function dirty() { return state() !== saved; }
+// Your own colours are kept per theme: colors[theme][part]. Same rules as theme_colors() in pc_agent.py.
+const PARTS = [["bg", "Background"], ["tile", "Buttons"], ["border", "Button borders"], ["chip", "Icon circles"],
+               ["text", "Text"], ["muted", "Small text"], ["accent", "Accent"]];
+const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const mixc = (a, b, k) => "#" + rgb(a).map((v, i) => Math.round(v * k + rgb(b)[i] * (1 - k)).toString(16).padStart(2, "0")).join("").toUpperCase();
+function palette() {
+  const b = themes[theme]; if (!b) return null;
+  const own = colors[theme] || {}, t = { accent: "#5EEAD4", ...b, ...own };
+  if (own.tile && !own.chip && b.chip === b.tile) t.chip = own.tile;
+  if (!own.border) t.border = mixc(t.text, b.border, 0.3);      // the panel brightens the theme's border the same way
+  return t;
+}
+function contrast(a, b) {
+  const l = (h) => rgb(h).map((v) => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
+  const x = l(a), y = l(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05);
+}
+function renderColors(t) {
+  const own = colors[theme] || {}, box = $("#cparts");
+  if (!box.children.length) {                                   // built once: replacing an input would close its open picker
+    box.innerHTML = PARTS.map(([k, n]) => `<label class="cpart" data-k="${k}"><input type="color" aria-label="${n}"><span>${n}<small></small></span></label>`).join("");
+    box.querySelectorAll(".cpart").forEach((el) => el.querySelector("input").oninput = (e) => {
+      colors[theme] = { ...(colors[theme] || {}), [el.dataset.k]: e.target.value.toUpperCase() };
+      applyTheme(); refreshSave();
+    });
+  }
+  box.querySelectorAll(".cpart").forEach((el) => {
+    const v = t[el.dataset.k], i = el.querySelector("input");
+    if (i.value.toUpperCase() !== v.toUpperCase()) i.value = v;
+    el.classList.toggle("own", !!own[el.dataset.k]);
+    el.querySelector("small").textContent = v.toUpperCase();
+  });
+  const low = contrast(t.text, t.tile) < 3 ? "Text is hard to read on the buttons" : contrast(t.text, t.bg) < 3 ? "Text is hard to read on the background" : "";
+  $("#cnote").textContent = low || `Click a colour to change it in ${theme}. Save to send it to the panel.`;
+  $("#cnote").classList.toggle("warn", !!low);
+  $("#creset").disabled = !Object.keys(own).length;
+}
 function applyTheme() {
-  const t = themes[theme]; if (!t) return;
+  const t = palette(); if (!t) return;
   document.querySelectorAll(".deck").forEach((el) => { const d = el.style;
     d.setProperty("--pbg", t.bg); d.setProperty("--ptile", t.tile); d.setProperty("--pline", t.border); d.setProperty("--pchip", t.chip);
-    d.setProperty("--ptext", t.text || "#F8FAFC"); d.setProperty("--pmuted", t.muted || "#9AA3B2"); });
+    d.setProperty("--ptext", t.text || "#F8FAFC"); d.setProperty("--pmuted", t.muted || "#9AA3B2"); d.setProperty("--pacc", t.accent || "#5EEAD4"); });
+  renderColors(t);
 }
 function renderMusic() {
   const g = $("#mgrid");
@@ -274,6 +351,8 @@ function field(type, a) {
   if (type === "run") return `<label>Command</label><input id="f_run" value="${esc(Array.isArray(a) ? "" : (a.run ?? ""))}" placeholder='wt new-tab cmd /k claude'>
       <div class="ex">Runs like the Windows Run box / cmd. Examples: <kbd>wt new-tab cmd /k claude</kbd> <kbd>rundll32.exe user32.dll,LockWorkStation</kbd></div>`;
   if (type === "type") return `<label>Text to type</label><input id="f_type" value="${esc(a.type ?? "")}" placeholder="Best regards, Alex">`;
+  if (type === "soundboard") return `<div class="ex" style="margin-top:14px">Tap opens the soundboard on the panel: 12 sound buttons that play on this PC. The sounds are the files in the <b>sounds</b> folder next to pc_agent.py (.wav or .mp3, the file name is the button name, the first 12 are used).</div>`;
+  if (type === "volume") return `<div class="ex" style="margin-top:14px">Tap opens a volume popup on the panel: a slider for the Windows master volume, Mute and 25/50/75/100% presets. The tile shows the current volume.</div>`;
   if (type === "speaker") return `<div class="ex" style="margin-top:14px">Mutes / unmutes your default speakers or headphones (Windows master volume). The tile turns red while muted.</div>`;
   if (type === "mic") return `<label>Microphone name (part of it)</label><input id="f_mic" value="${esc(a.device ?? "")}" placeholder="Yeti  (empty = default mic)">
       <div class="ex">Mutes/unmutes system-wide. The tile turns red while muted.</div>`;
@@ -290,6 +369,8 @@ function readAction(type) {
   if (type === "type") return { type: $("#f_type")?.value ?? "" };
   if (type === "mic") return { mic: "toggle", device: v("#f_mic") };
   if (type === "speaker") return { speaker: "toggle" };
+  if (type === "volume") return { volume: "popup" };
+  if (type === "soundboard") return { soundboard: "popup" };
   return {};
 }
 
@@ -397,7 +478,7 @@ function renderWidgetPanel(p, t) {
     if (nt.startsWith("w:")) return makeWidget(t, nt.slice(2));
     delete t.widget; delete t.span;                                   // back to a normal button
     Object.assign(t, { name: "New shortcut", icon: "apps", color: "#2DD4BF",
-                       action: nt === "mic" ? { mic: "toggle", device: "" } : nt === "speaker" ? { speaker: "toggle" } : nt === "media" ? { keys: "play_pause" } : { [nt === "open" ? "open" : nt]: "" } });
+                       action: nt === "mic" ? { mic: "toggle", device: "" } : nt === "speaker" ? { speaker: "toggle" } : nt === "volume" ? { volume: "popup" } : nt === "soundboard" ? { soundboard: "popup" } : nt === "media" ? { keys: "play_pause" } : { [nt === "open" ? "open" : nt]: "" } });
     refreshSave(); renderGrid(); renderPanel();
   };
   if (w.type !== "np") { itab = String(t.icon).startsWith("si:") ? "brands" : "symbols"; wireIconsColors(t, renderGrid); }
@@ -474,13 +555,16 @@ function renderPanel() {
 }
 
 async function load() {
-  const [lay, ic, bc, th] = await Promise.all([fetch("/api/layout").then((r) => r.json()), fetch("/api/icons").then((r) => r.json()),
+  const [lay, ic, bc, th] = await Promise.all([fetch("/api/layout?mode=" + mode).then((r) => r.json()), fetch("/api/icons").then((r) => r.json()),
                                            fetch("/api/brandcolors").then((r) => r.json()).catch(() => ({})),
                                            fetch("/api/themes").then((r) => r.json()).catch(() => ({}))]);
   entities = await fetch("/api/entities").then((r) => r.json()).catch(() => []);
   if (!Array.isArray(entities)) entities = entities.entities || [];
-  icons = ic; brand = bc; themes = th; tiles = lay.tiles || []; music = lay.music || []; theme = lay.theme || "Midnight";
+  icons = ic; brand = bc; themes = th; tiles = lay.tiles || []; music = lay.music || []; theme = lay.theme || "Midnight"; colors = lay.colors || {};
   grid = lay.grid || { cols: 6, rows: 3 }; icon = lay.icon || "m";
+  modes = lay.modes || [{ name: "Work", icon: "code-braces", apps: [] }]; activeMode = lay.active || 0;
+  apps = (modes[mode] && modes[mode].apps) || [];
+  renderModes();
   $("#gridsel").innerHTML = GRIDS.map(([c, r]) => `<option value="${c}x${r}" ${c === grid.cols && r === grid.rows ? "selected" : ""}>${c} × ${r}  (${c * r})</option>`).join("");
   $("#iconsel").value = icon;
   applyGrid();
@@ -488,7 +572,7 @@ async function load() {
   applyTheme();
   saved = state();
   sel = -1; selKind = "tile"; renderGrid(); renderMusic(); renderPanel(); refreshSave();
-  setStatus(`${tiles.length} tiles · ${music.length} playlists · saved` + (fits(grid.cols, grid.rows) ? "" : " · some tiles don't fit the grid"));
+  setStatus(`${modes[mode] ? modes[mode].name + ': ' : ''}${tiles.length} tiles · ${music.length} playlists · saved` + (fits(grid.cols, grid.rows) ? "" : " · some tiles don't fit the grid"));
 }
 $("#save").onclick = async () => {
   const bad = tiles.find((t) => !t.name.trim());
@@ -497,12 +581,14 @@ $("#save").onclick = async () => {
   if (!fits(grid.cols, grid.rows)) { setStatus("Some tiles don't fit the grid (marked red) - make a widget 1 tile wide, delete a tile or pick a bigger grid"); return; }
   const badPl = music.find((p) => !p.name.trim() || !p.url.trim());
   if (badPl) { setStatus("Every playlist needs a name and a link"); return; }
-  const r = await fetch("/api/layout", { method: "POST", body: JSON.stringify({ tiles, theme, music, grid, icon }) }).then((x) => x.json()).catch(() => ({ ok: false }));
+  const r = await fetch("/api/layout", { method: "POST", body: JSON.stringify({ tiles, theme, colors, music, grid, icon, mode, apps }) }).then((x) => x.json()).catch(() => ({ ok: false }));
   if (r.ok) { saved = state(); refreshSave(); setStatus(`Saved · the panel updates in a few seconds`); }
   else setStatus(`Save failed: ${r.error || "agent not reachable"}`);
 };
 $("#revert").onclick = () => load();
+$("#apps").oninput = () => { apps = $("#apps").value.split(/[,\s]+/).map((a) => a.trim().toLowerCase()).filter(Boolean); refreshSave(); };
 $("#theme").onchange = () => { theme = $("#theme").value; applyTheme(); refreshSave(); };
+$("#creset").onclick = () => { delete colors[theme]; applyTheme(); refreshSave(); };
 $("#gridsel").onchange = () => {
   const [c, r] = $("#gridsel").value.split("x").map(Number);
   if (!fits(c, r)) {

@@ -87,8 +87,9 @@ python pc_agent.py --editor      # open the editor
 python pc_agent.py --test "VS Code"   # run a button without the panel
 ```
 
-**Reserve your PC's IP in your router.** The panel finds the agent through `pc.host` in `deck.yaml`. If DHCP hands the
-PC a new address, the buttons stop working (the header's PC dot turns red).
+The panel finds the agent by itself: the agent broadcasts its address every 5 s (UDP 8766, signed with `pc_token`),
+so a new DHCP address is picked up automatically. `pc.host` in `deck.yaml` is only the first-boot default. Tap the
+header's **PC** chip to see the connection state, why it isn't connecting, and a **Reconnect** button.
 
 ### SmartDeck Editor
 
@@ -104,6 +105,7 @@ The editor runs at `http://localhost:8765/edit` and only answers on localhost. I
   | Type text | Hebrew works |
   | Run a command / PowerShell | `wt -d C:\code powershell ./deploy.ps1` |
   | Mic / speaker mute | system-wide; the tile turns red while muted |
+  | Volume slider | opens a popup on the panel: slider, Mute, 25/50/75/100% presets; the tile shows the current volume |
   | Steps | several of the above, with waits in between |
 
 - Add **widgets** (PC stats, now playing, an HA value) and **music playlists** (paste any YouTube Music `list=` link).

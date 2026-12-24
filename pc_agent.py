@@ -34,6 +34,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -63,6 +64,8 @@ ICON_SIZES = ("s", "m", "l")
 WIDGETS = {"stats": 1, "np": 2, "ha": 3}
 # panel colour themes (applied live, no reflash): background, tile, tile border, icon circle
 THEMES = {
+    "Pro Dark":   {"bg": "#0B0D12", "tile": "#151922", "border": "#232937", "chip": "#151922", "text": "#F1F3F7", "muted": "#8A93A6", "accent": "#7C5CFF"},
+    "Teal":       {"bg": "#041615", "tile": "#0A2B2A", "border": "#17524F", "chip": "#0F3D3A", "text": "#E6FFFB", "muted": "#7FB5AE", "accent": "#2DD4BF"},
     "Midnight":   {"bg": "#0B0F1E", "tile": "#1F2330", "border": "#383C4D", "chip": "#363A4A"},
     "Graphite":   {"bg": "#121212", "tile": "#1E1E1E", "border": "#333333", "chip": "#2C2C2C"},
     "OLED Black": {"bg": "#000000", "tile": "#111111", "border": "#262626", "chip": "#1F1F1F"},
@@ -76,11 +79,177 @@ THEMES = {
     "Paper":      {"bg": "#F2EDE3", "tile": "#FFFDF8", "border": "#E0D8C8", "chip": "#EEE7D9", "text": "#2B2620", "muted": "#776E62"},
     "Mint":       {"bg": "#E3F2EC", "tile": "#FFFFFF", "border": "#C7E1D7", "chip": "#DAEFE7", "text": "#10302A", "muted": "#557069"},
     "Sky":        {"bg": "#E3EEFA", "tile": "#FFFFFF", "border": "#C6D8EE", "chip": "#D9E7F7", "text": "#0F2A44", "muted": "#557089"},
+    # futuristic themes: tinted text + their own accent (widget bars, sliders, highlighted buttons)
+    "Matrix":     {"bg": "#000A03", "tile": "#03170A", "border": "#0B3B1C", "chip": "#062812", "text": "#7CFFA0", "muted": "#2FA35A", "accent": "#00FF41"},
+    "Tron":       {"bg": "#00070F", "tile": "#03182A", "border": "#0A3A5C", "chip": "#06263F", "text": "#D2F7FF", "muted": "#5AA9C4", "accent": "#00E5FF"},
+    "Cyberpunk":  {"bg": "#0D0221", "tile": "#1C0B3B", "border": "#3D1A6E", "chip": "#2B1154", "text": "#FCEFFF", "muted": "#B48BD9", "accent": "#FF2A6D"},
+    "Synthwave":  {"bg": "#1A0B2E", "tile": "#2C1250", "border": "#4C1D80", "chip": "#3B1866", "text": "#FFE9F8", "muted": "#C68ADB", "accent": "#FF9E3D"},
+    "Gamer":      {"bg": "#07070C", "tile": "#13131D", "border": "#2A2A40", "chip": "#1E1E2E", "text": "#F8FAFC", "muted": "#8E8EA8", "accent": "#FF2E4C"},
 }
 for _t in THEMES.values():                      # dark themes: white text, grey secondary text
     _t.setdefault("text", "#F8FAFC")
     _t.setdefault("muted", "#9AA3B2")
+COLOR_PARTS = ("bg", "tile", "border", "chip", "text", "muted", "accent")     # what the editor's colour pickers can change
+# colours the firmware uses itself; the panel recolours by "same colour as before", so a picked one must not equal these
+_FIXED_COLORS = {"#FFFFFF", "#F87171", "#34D399", "#FBBF24", "#06201C"}
 _layout_lock = threading.Lock()
+
+
+def clean_colors(colors) -> dict:
+    """{theme: {part: "#RRGGBB"}} with everything unknown dropped."""
+    out = {}
+    for th, parts in (colors.items() if isinstance(colors, dict) else ()):
+        if th in THEMES and isinstance(parts, dict):
+            ok = {p: v.upper() for p, v in parts.items()
+                  if p in COLOR_PARTS and isinstance(v, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", v)}
+            if ok:
+                out[th] = ok
+    return out
+
+
+def theme_colors(d: dict) -> dict:
+    """The active theme with the user's own colours on top, as the panel gets it."""
+    name = d.get("theme", "Midnight")
+    base = THEMES.get(name, THEMES["Midnight"])
+    own = clean_colors(d.get("colors")).get(name, {})
+    th = {**base, **own}
+    if "tile" in own and "chip" not in own and base["chip"] == base["tile"]:
+        th["chip"] = own["tile"]                    # themes without icon circles stay that way
+    if "border" in own:
+        th["tb"] = own["border"]                    # exact tile outline (otherwise the panel brightens the theme's)
+    ink = ("text", "muted", "accent", "bg")
+    for p in ink:                                   # keep these four distinct (off by 1 = invisible), see _FIXED_COLORS
+        if p in own:
+            taken = _FIXED_COLORS | {str(th.get(q, "")).upper() for q in ink if q != p}
+            v = int(own[p][1:], 16)
+            while f"#{v:06X}" in taken:
+                v = v - 1 if v & 0xFF else v + 1 if f"#{v + 1:06X}" not in taken else v + 2
+            th[p] = f"#{v:06X}"
+    return th
+
+# Work / Game / Fun: each mode has its own tiles (mode 0 = the layout's "tiles"); the panel shows the active one.
+# "apps": exe names that switch to the mode when they come to the front (manual pick on the panel holds until then)
+_DISCORD = {"open": str(Path.home() / r"AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Discord.lnk")}
+DEFAULT_MODES = [
+    {"name": "Work", "icon": "code-braces",
+     "apps": ["code.exe", "windowsterminal.exe", "wt.exe", "cmd.exe", "powershell.exe", "pwsh.exe", "devenv.exe",
+              "idea64.exe", "pycharm64.exe", "slack.exe", "ms-teams.exe", "teams.exe", "outlook.exe", "olk.exe"]},
+    {"name": "Game", "icon": "controller",
+     "apps": ["steam.exe", "steamwebhelper.exe", "epicgameslauncher.exe", "battle.net.exe", "riotclientservices.exe",
+              "discord.exe"],
+     "tiles": [
+         {"name": "Steam", "icon": "si:steam", "color": "#E5E7EB", "action": {"open": "steam://open/main"}},
+         {"name": "Discord", "icon": "si:discord", "color": "#5865F2", "action": _DISCORD},
+         {"name": "Discord mute", "icon": "microphone-off", "color": "#5865F2", "action": {"keys": "ctrl+shift+m"}},
+         {"name": "Deafen", "icon": "headphones-off", "color": "#5865F2", "action": {"keys": "ctrl+shift+d"}},
+         {"name": "Soundboard", "icon": "music-box-multiple", "color": "#F59E0B", "action": {"soundboard": "popup"}},
+         {"name": "Clip last 30s", "icon": "record-rec", "color": "#F87171", "action": {"keys": "win+alt+g"}},
+         {"name": "Game shot", "icon": "camera", "color": "#A78BFA", "action": {"keys": "win+alt+printscreen"}},
+         {"name": "Mute mic", "icon": "microphone-off", "color": "#F87171", "action": {"mic": "toggle"}},
+         {"name": "Volume", "icon": "volume-high", "color": "#FBBF24", "action": {"volume": "popup"}},
+         {"name": "Mute sound", "icon": "volume-off", "color": "#F87171", "action": {"speaker": "toggle"}},
+         {"name": "Play / Pause", "icon": "play-pause", "color": "#FB923C", "action": {"keys": "play_pause"}},
+         {"name": "Next", "icon": "skip-next", "color": "#FB923C", "action": {"keys": "next"}},
+         {"name": "PC stats", "icon": "speedometer", "color": "#22D3EE", "span": 2, "widget": {"type": "stats", "entity": "", "unit": ""}},
+         {"name": "Now playing", "icon": "music", "color": "#22D3EE", "span": 2, "widget": {"type": "np", "entity": "", "unit": ""}},
+     ]},
+    {"name": "Fun", "icon": "party-popper",
+     "apps": ["spotify.exe", "vlc.exe", "netflix.exe"],
+     "tiles": [
+         {"name": "Soundboard", "icon": "music-box-multiple", "color": "#F59E0B", "action": {"soundboard": "popup"}},
+         {"name": "YouTube Music", "icon": "si:youtubemusic", "color": "#FF0000", "action": {"browser": "https://music.youtube.com"}},
+         {"name": "YouTube", "icon": "si:youtube", "color": "#FF0000", "action": {"browser": "https://www.youtube.com"}},
+         {"name": "Netflix", "icon": "si:netflix", "color": "#E50914", "action": {"browser": "https://www.netflix.com"}},
+         {"name": "Reddit", "icon": "si:reddit", "color": "#FF4500", "action": {"browser": "https://www.reddit.com"}},
+         {"name": "Play / Pause", "icon": "play-pause", "color": "#FB923C", "action": {"keys": "play_pause"}},
+         {"name": "Next", "icon": "skip-next", "color": "#FB923C", "action": {"keys": "next"}},
+         {"name": "Volume", "icon": "volume-high", "color": "#FBBF24", "action": {"volume": "popup"}},
+         {"name": "Mute sound", "icon": "volume-off", "color": "#F87171", "action": {"speaker": "toggle"}},
+         {"name": "Now playing", "icon": "music", "color": "#22D3EE", "span": 2, "widget": {"type": "np", "entity": "", "unit": ""}},
+     ]},
+]
+GAME_PATHS = ("\\steamapps\\", "\\epic games\\", "\\riot games\\", "\\xboxgames\\", "\\gog galaxy\\games\\",
+              "\\ea games\\", "\\ubisoft game launcher\\games\\")
+_mode = {"i": 0, "why": "", "exe": ""}            # active mode, why it's active, last app in front
+
+
+def layout_modes(d: dict) -> list:
+    """The 3 modes with their tiles (mode 0's tiles are the layout's "tiles")."""
+    saved = d.get("modes") if isinstance(d.get("modes"), list) else []
+    out = []
+    for i, dm in enumerate(DEFAULT_MODES):
+        m = {**dm, **(saved[i] if i < len(saved) and isinstance(saved[i], dict) else {})}
+        m["tiles"] = d.get("tiles", []) if i == 0 else m.get("tiles", [])
+        out.append(m)
+    return out
+
+
+def active_tiles(d: dict | None = None) -> list:
+    d = d or load_layout()
+    return layout_modes(d)[_mode["i"]]["tiles"]
+
+
+def set_mode(i: int, why: str):
+    global _np_ver
+    i = max(0, min(len(DEFAULT_MODES) - 1, int(i)))
+    with _np_lock:
+        if _mode["i"] != i or _mode["why"] != why:
+            _mode.update(i=i, why=why)
+            _np_ver += 1
+
+
+def _fg_exe() -> tuple[str, str]:
+    """(exe name, full path) of the app in front, lower case."""
+    import ctypes
+    from ctypes import wintypes
+    u, k = ctypes.windll.user32, ctypes.windll.kernel32
+    hwnd = u.GetForegroundWindow()
+    if not hwnd:
+        return "", ""
+    pid = wintypes.DWORD()
+    u.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    h = k.OpenProcess(0x1000, False, pid.value)            # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return "", ""
+    try:
+        buf = ctypes.create_unicode_buffer(1024)
+        n = wintypes.DWORD(1024)
+        if not k.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)):
+            return "", ""
+        path = buf.value.lower()
+        return path.rsplit("\\", 1)[-1], path
+    finally:
+        k.CloseHandle(h)
+
+
+APP_NAMES = {"code.exe": "VS Code", "windowsterminal.exe": "Terminal", "wt.exe": "Terminal", "cmd.exe": "Terminal",
+             "powershell.exe": "PowerShell", "pwsh.exe": "PowerShell", "ms-teams.exe": "Teams", "olk.exe": "Outlook",
+             "steamwebhelper.exe": "Steam", "epicgameslauncher.exe": "Epic Games", "riotclientservices.exe": "Riot"}
+
+
+def _pretty_app(exe: str, path: str) -> str:
+    for marker in ("\\steamapps\\common\\", "\\epic games\\", "\\riot games\\", "\\xboxgames\\"):
+        if marker in path:                              # games: their install folder ("Apex Legends")
+            return path.split(marker, 1)[1].split("\\", 1)[0].title()[:24]
+    return APP_NAMES.get(exe) or (exe[:-4] if exe.endswith(".exe") else exe).capitalize()
+
+
+def _mode_thread():
+    """Once a second: which app is in front? Switch mode when it belongs to one (games: by install folder)."""
+    while True:
+        try:
+            exe, path = _fg_exe()
+            if exe and exe != _mode["exe"]:
+                _mode["exe"] = exe
+                modes = layout_modes(load_layout())
+                hit = next((i for i, m in enumerate(modes) if exe in [a.lower() for a in m.get("apps", [])]), None)
+                if hit is None and any(g in path for g in GAME_PATHS):
+                    hit = 1
+                if hit is not None:
+                    set_mode(hit, _pretty_app(exe, path))
+        except Exception:
+            pass
+        time.sleep(1)
 
 
 def load_layout() -> dict:
@@ -94,7 +263,8 @@ def load_layout() -> dict:
 
 
 def save_layout(tiles: list, theme: str | None = None, music: list | None = None,
-                grid: dict | None = None, icon: str | None = None) -> dict:
+                grid: dict | None = None, icon: str | None = None, mode: int = 0, apps: list | None = None,
+                colors: dict | None = None) -> dict:
     with _layout_lock:
         d = load_layout()
         g = grid if isinstance(grid, dict) else d.get("grid", {"cols": 6, "rows": 3})
@@ -133,8 +303,19 @@ def save_layout(tiles: list, theme: str | None = None, music: list | None = None
                 clean.append({**base, "action": t["action"]})
             else:
                 raise ValueError("every tile needs a name and an action")
-        d = {"version": int(d.get("version", 1)) + 1, "theme": theme, "grid": {"cols": cols, "rows": rows}, "icon": icon,
-             "tiles": clean, "music": clean_music}
+        mode = max(0, min(len(DEFAULT_MODES) - 1, int(mode)))
+        modes = layout_modes(d)
+        for i, m in enumerate(modes):                   # the other modes must still fit a changed grid
+            if i != mode and sum(2 if x.get("widget") and x.get("span") == 2 else 1 for x in m["tiles"]) > cols * rows:
+                raise ValueError(f"the {m['name']} tiles don't fit a {cols}x{rows} grid - make it bigger or edit {m['name']} first")
+        modes[mode]["tiles"] = clean
+        if isinstance(apps, list):
+            modes[mode]["apps"] = [str(a).strip().lower() for a in apps if str(a).strip()][:30]
+        d = {"version": int(d.get("version", 1)) + 1, "theme": theme,
+             "colors": clean_colors(d.get("colors") if colors is None else colors),
+             "grid": {"cols": cols, "rows": rows}, "icon": icon,
+             "tiles": modes[0]["tiles"], "music": clean_music,
+             "modes": [{k: v for k, v in m.items() if not (i == 0 and k == "tiles")} for i, m in enumerate(modes)]}
         tmp = LAYOUT_FILE.with_suffix(".tmp")
         tmp.write_text(json.dumps(d, indent=1, ensure_ascii=False), encoding="utf-8")
         tmp.replace(LAYOUT_FILE)
@@ -164,6 +345,8 @@ def auto_sub(action) -> str:
         return "Microphone"
     if action.get("speaker"):
         return "Sound"
+    if "volume" in action:
+        return "Volume"
     if action.get("keys"):
         keys = [k.strip() for k in str(action["keys"]).split(",")]
         if all(k in media for k in keys):
@@ -193,13 +376,18 @@ def panel_layout() -> dict:
             it["w"], it["sp"] = WIDGETS.get(w.get("type"), 0), 2 if t.get("span") == 2 else 1
             if w.get("type") == "ha":
                 it["e"], it["u"] = w.get("entity", ""), w.get("unit", "")
+        elif isinstance(t.get("action"), dict) and "volume" in t["action"]:
+            it["vp"] = 1                                                     # opens the volume popup on the panel
+        elif isinstance(t.get("action"), dict) and "soundboard" in t["action"]:
+            it["sbp"] = 1                                                    # opens the soundboard popup on the panel
         return it
 
     g = d.get("grid", {"cols": 6, "rows": 3})
     cap = min(MAX_SLOTS, int(g.get("cols", 6)) * int(g.get("rows", 3)))
-    out = [item(t, t.get("sub", "")) for t in d["tiles"][:MAX_SLOTS]]       # panel hides what doesn't fit the grid
+    out = [item(t, t.get("sub", "")) for t in active_tiles(d)[:MAX_SLOTS]]  # panel hides what doesn't fit the grid
     pl = [item(p, "Mix" if "list=RD" in p.get("url", "") else "Playlist") for p in d.get("music", [])[:MAX_PLAYLISTS]]
-    return {"v": d["version"], "th": THEMES.get(d.get("theme", "Midnight"), THEMES["Midnight"]), "t": out, "pl": pl,
+    sb = [item({"name": x["name"], "icon": x["icon"], "color": x["color"]}, "") for x in list_sounds()]
+    return {"sb": sb, "v": layout_v(d), "th": theme_colors(d), "t": out, "pl": pl,
             "gr": {"c": int(g.get("cols", 6)), "r": int(g.get("rows", 3)), "i": ICON_SIZES.index(d.get("icon", "m"))}}
 
 
@@ -238,6 +426,40 @@ def load_token() -> str:
         sys.exit("secrets.yaml needs pc_token (16+ chars). Generate one with:\n"
                  "  python -c \"import secrets;print(secrets.token_urlsafe(24))\"")
     return tok
+
+
+def load_remote_token() -> str:
+    """secrets.yaml -> pc_remote_token: a second token for the home server (homedash / Home Assistant).
+    It only allows GET /pc/status and POST /pc/lock, never the panel's slots."""
+    f = HERE / "secrets.yaml"
+    tok = (yaml.safe_load(f.read_text(encoding="utf-8")) or {}).get("pc_remote_token", "") if f.exists() else ""
+    return tok if len(tok) >= 16 else ""
+
+
+def pc_locked() -> bool:
+    """True while this Windows session is locked (WTSQuerySessionInformation -> WTSSessionInfoEx flags)."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        wts, k32 = ctypes.WinDLL("wtsapi32"), ctypes.windll.kernel32
+        sid = wintypes.DWORD()
+        k32.ProcessIdToSessionId(k32.GetCurrentProcessId(), ctypes.byref(sid))
+        buf, n = ctypes.c_void_p(), wintypes.DWORD()
+        if not wts.WTSQuerySessionInformationW(None, sid.value, 25, ctypes.byref(buf), ctypes.byref(n)):   # 25 = WTSSessionInfoEx
+            return False
+        try:   # WTSINFOEXW: Level, then WTSINFOEX_LEVEL1_W {SessionId, SessionState, SessionFlags, ...}
+            flags = ctypes.cast(buf, ctypes.POINTER(ctypes.c_long))[3]
+        finally:
+            wts.WTSFreeMemory(buf)
+        return flags == 0   # WTS_SESSIONSTATE_LOCK = 0, UNLOCK = 1, UNKNOWN = -1
+    except Exception:
+        return False
+
+
+def lock_pc() -> dict:
+    import ctypes
+    ok = bool(ctypes.windll.user32.LockWorkStation())
+    return {"ok": ok, "locked": ok or pc_locked()}
 
 
 # ---------------------------------------------------------------- keyboard (Windows SendInput, no extra packages)
@@ -488,12 +710,75 @@ def _vol_iface():
     return cast(dev.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None), POINTER(IAudioEndpointVolume))
 
 
+_panel_ip = ""              # where /layout polls come from; volume changes are pushed there
+
+
+def _vol_publish(vol: int, mu: int) -> bool:
+    """Record the PC volume for /layout; True if it changed."""
+    global _np_ver
+    with _np_lock:
+        if (_np.get("vol"), _np.get("mu")) == (vol, mu):
+            return False
+        _np["vol"], _np["mu"] = vol, mu
+        _np_ver += 1
+        return True
+
+
+def _vol_push():
+    """Send the current volume to the panel now: UDP 'SDKV <vol> <mute> <hmac>' (signed with pc_token)."""
+    import socket
+    with _np_lock:
+        vol, mu = _np.get("vol", -1), _np.get("mu", 0)
+    if not _panel_ip or vol < 0:
+        return
+    msg = f"SDKV {vol} {mu}"
+    mac = hmac.new((Handler.token or "").encode(), msg.encode(), hashlib.sha256).hexdigest()
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.sendto(f"{msg} {mac}".encode(), (_panel_ip, DISCOVERY_PORT))
+    except OSError:
+        pass
+
+
+def _vol_thread():
+    """Follows the volume of the CURRENT default output 5x a second (headset wheel, Windows, media keys) and pushes
+    changes to the panel. The device is looked up again every second: headsets reconnect, outputs get switched."""
+    try:
+        import comtypes
+        comtypes.CoInitialize()
+    except Exception:  # noqa: BLE001
+        return
+    dev, looked, sent, repeats = None, 0.0, None, []
+    while True:
+        now = time.monotonic()
+        try:
+            if dev is None or now - looked >= 1.0:
+                dev, looked = _vol_iface(), now
+            _vol_publish(round(dev.GetMasterVolumeLevelScalar() * 100), int(bool(dev.GetMute())))
+        except Exception:  # noqa: BLE001  (no output device right now)
+            dev = None
+            _vol_publish(-1, -1)
+        cur = (_np.get("vol"), _np.get("mu"))
+        if cur != sent:
+            sent = cur
+            _vol_push()
+            # again in case the packet got lost; the last one lands after the panel's 2.5 s "just touched" window
+            repeats = [now + 0.4, now + 3.0]
+        elif repeats and now >= repeats[0]:
+            repeats.pop(0)
+            _vol_push()
+        time.sleep(0.2 if dev is not None else 1.0)
+
+
 def set_volume(pct: int):
     """Windows master volume, 0-100 (call from any thread)."""
     import comtypes
     comtypes.CoInitialize()
     try:
-        _vol_iface().SetMasterVolumeLevelScalar(max(0, min(100, int(pct))) / 100.0, None)
+        v = _vol_iface()
+        v.SetMasterVolumeLevelScalar(max(0, min(100, int(pct))) / 100.0, None)
+        v.SetMute(0, None)                              # moving the slider unmutes, like Windows does
+        _vol_publish(max(0, min(100, int(pct))), 0)
     finally:
         comtypes.CoUninitialize()
 
@@ -517,15 +802,9 @@ async def _np_read(mgr) -> dict:
 
 
 def _np_thread():
-    """Polls the media session + master volume once a second; bumps _np_ver whenever anything changes."""
+    """Polls the media session once a second (volume: _vol_thread); bumps _np_ver whenever anything changes."""
     global _np_ver, _np_loop
     import asyncio
-    try:
-        import comtypes
-        comtypes.CoInitialize()
-        vol = _vol_iface()
-    except Exception:  # noqa: BLE001
-        vol = None
     try:
         from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager as Mgr
     except ImportError:
@@ -543,11 +822,8 @@ def _np_thread():
                 cur = await _np_read(mgr) if mgr else {"t": "", "a": "", "s": "none", "app": ""}
             except Exception:  # noqa: BLE001  (session vanished mid-read)
                 cur = {"t": "", "a": "", "s": "none", "app": ""}
-            try:
-                cur["vol"] = round(vol.GetMasterVolumeLevelScalar() * 100) if vol else -1
-            except Exception:  # noqa: BLE001  (default device changed)
-                cur["vol"] = -1
             with _np_lock:
+                cur["vol"], cur["mu"] = _np.get("vol", -1), _np.get("mu", -1)
                 if cur != _np:
                     _np.clear(); _np.update(cur); _np_ver += 1
             await asyncio.sleep(1.0)
@@ -565,7 +841,7 @@ def _layout_has_stats() -> bool:
     except OSError:
         return False
     if _has_stats["mtime"] != m:
-        _has_stats.update(mtime=m, yes=any((x.get("widget") or {}).get("type") == "stats" for x in load_layout()["tiles"]))
+        _has_stats.update(mtime=m, yes=any((x.get("widget") or {}).get("type") == "stats" for m in layout_modes(load_layout()) for x in m["tiles"]))
     return _has_stats["yes"]
 
 
@@ -631,7 +907,7 @@ def now_playing(fresh: bool = False) -> dict:
         try:
             cur = asyncio.run_coroutine_threadsafe(read(), _np_loop).result(timeout=2)
             with _np_lock:
-                cur["vol"] = _np.get("vol", -1)
+                cur["vol"], cur["mu"] = _np.get("vol", -1), _np.get("mu", -1)
                 if cur != _np:
                     _np.clear(); _np.update(cur); _np_ver += 1
         except Exception:  # noqa: BLE001
@@ -690,6 +966,7 @@ def speaker_mute(mode: str = "toggle") -> bool:
         vol = cast(dev.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None), POINTER(IAudioEndpointVolume))
         new = {"mute": True, "unmute": False}.get(mode, not bool(vol.GetMute()))
         vol.SetMute(int(new), None)
+        _vol_publish(round(vol.GetMasterVolumeLevelScalar() * 100), int(new))
         return new
     finally:
         comtypes.CoUninitialize()
@@ -704,6 +981,8 @@ def run_spec(spec):
         return out
     if not isinstance(spec, dict):
         raise ValueError(f"bad pc action {spec!r}")
+    if "volume" in spec or "soundboard" in spec:        # handled on the panel (popup), nothing to do here
+        return None
     if "speaker" in spec:
         m = speaker_mute(str(spec.get("speaker") or "toggle"))
         return {"muted": m, "label": "Sound off" if m else "Sound on", "active": m}
@@ -747,6 +1026,7 @@ def run_spec(spec):
 # ---------------------------------------------------------------- server
 class Handler(BaseHTTPRequestHandler):
     token = ""
+    remote_token = ""
 
     def _reply(self, code, obj, ctype="application/json"):
         body = obj if isinstance(obj, (bytes, bytearray)) else json.dumps(obj, ensure_ascii=False).encode()
@@ -763,6 +1043,10 @@ class Handler(BaseHTTPRequestHandler):
     def _panel_ok(self) -> bool:
         return hmac.compare_digest(self.headers.get("X-Deck-Token", ""), self.token)
 
+    def _remote_ok(self) -> bool:
+        t = self.headers.get("X-Remote-Token", "")
+        return bool(self.remote_token) and bool(t) and hmac.compare_digest(t, self.remote_token)
+
     def _body(self):
         n = int(self.headers.get("Content-Length", 0) or 0)
         return self.rfile.read(n) if n else b""
@@ -771,11 +1055,18 @@ class Handler(BaseHTTPRequestHandler):
         path, _, query = self.path.partition("?")
         if path == "/health":
             return self._reply(200, {"ok": True, "tiles": len(load_layout()["tiles"])})
+        if path == "/pc/status":                                # home server: is the PC locked?
+            if not (self._remote_ok() or self._panel_ok()):
+                return self._reply(401, {"ok": False})
+            return self._reply(200, {"ok": True, "locked": pc_locked(), "host": os.environ.get("COMPUTERNAME", "")})
         if path == "/layout":                                   # panel polls this every few seconds
             if not self._panel_ok():
                 return self._reply(401, {"ok": False})
+            if not self._local():
+                global _panel_ip
+                _panel_ip = self.client_address[0].removeprefix("::ffff:")
             q = dict(x.split("=", 1) for x in query.split("&") if "=" in x)
-            v_ok = q.get("v", "") == str(load_layout()["version"])
+            v_ok = q.get("v", "") == str(layout_v(load_layout()))
             if "m" not in q:                                    # firmware without the Music screen
                 if v_ok:
                     self.send_response(204)
@@ -785,6 +1076,12 @@ class Handler(BaseHTTPRequestHandler):
             with _np_lock:
                 m_ok = q["m"] == str(_np_ver)
                 out = {"m": _np_ver, "np": dict(_np), "st": dict(_stats)}
+                if _jm:
+                    out["jm"] = dict(_jm)
+                out["air"] = dict(_air)
+                out["sbr"] = sound_state()
+                out["md"] = {"n": [m["name"] for m in layout_modes(load_layout())], "a": _mode["i"],
+                             "w": ("auto: " + _mode["why"] + " in front") if _mode["why"] and _mode["why"] != "panel" else ""}
             if v_ok and m_ok:
                 self.send_response(204)
                 self.end_headers()
@@ -798,7 +1095,12 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/", "/edit"):
             return self._reply(200, EDITOR_HTML.encode(), "text/html; charset=utf-8")
         if path == "/api/layout":
-            return self._reply(200, load_layout())
+            d = load_layout()
+            q = dict(x.split("=", 1) for x in query.split("&") if "=" in x)
+            mi = max(0, min(len(DEFAULT_MODES) - 1, int(q.get("mode", 0) or 0)))
+            modes = layout_modes(d)
+            return self._reply(200, {**d, "tiles": modes[mi]["tiles"], "mode": mi, "active": _mode["i"],
+                                     "modes": [{k: v for k, v in m.items() if k != "tiles"} for m in modes]})
         if path == "/api/icons":
             return self._reply(200, icon_table())
         if path == "/api/entities":
@@ -823,7 +1125,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._reply(401, {"ok": False, "error": "bad token"})
             try:
                 idx = int(path.rsplit("/", 1)[1])
-                tile = load_layout()["tiles"][idx]
+                tile = active_tiles()[idx]
             except (ValueError, IndexError):
                 return self._reply(404, {"ok": False, "error": "no such slot"})
             if isinstance(tile.get("widget"), dict):              # widgets: now playing = play/pause, others nothing
@@ -833,6 +1135,54 @@ class Handler(BaseHTTPRequestHandler):
                     return self._reply(200, {"ok": True, "np": now_playing(fresh=True)})
                 return self._reply(200, {"ok": True})
             return self._run(tile.get("name", f"slot {idx}"), tile["action"])
+        if path.startswith("/mode/"):                           # panel mode bar: Work / Game / Fun
+            if not self._panel_ok():
+                return self._reply(401, {"ok": False, "error": "bad token"})
+            try:
+                set_mode(int(path.rsplit("/", 1)[1]), "panel")
+            except ValueError:
+                return self._reply(404, {"ok": False})
+            return self._reply(200, {"ok": True})
+        if path.startswith("/sound/") or path.startswith("/air/") or path.startswith("/iv/"):
+            if not self._panel_ok():
+                return self._reply(401, {"ok": False, "error": "bad token"})
+            tail = path.split("/", 2)[2]
+            try:
+                if path.startswith("/sound/local/"):
+                    return self._reply(200, set_local_gain(int(tail.rsplit("/", 1)[-1])))
+                if path.startswith("/sound/gain/"):
+                    return self._reply(200, set_discord_gain(int(tail.rsplit("/", 1)[-1])))
+                if path.startswith("/sound/route/"):
+                    return self._reply(200, set_sound_route(tail.endswith("1")))
+                if path.startswith("/sound/"):
+                    play_sound(-1 if tail == "stop" else int(tail))
+                    return self._reply(200, {"ok": True})
+                if path == "/air/mute":
+                    muted = mic_mute("toggle", _cache.get("cfg", {}).get("mic_device", "") or "")
+                    with _np_lock:
+                        _air["mm"] = int(muted)
+                    return self._reply(200, {"ok": True, "air": dict(_air)})
+                if path == "/iv/ready":
+                    return self._reply(200, interview_ready())
+                if path.startswith("/iv/rate/"):
+                    return self._reply(200, interview_rate(int(tail.rsplit("/", 1)[-1])))
+            except (ValueError, RuntimeError) as e:
+                return self._reply(400, {"ok": False, "error": str(e)})
+            return self._reply(404, {"ok": False})
+        if path == "/pc/lock":                                  # home server (homedash / HA) or panel: lock Windows
+            if not (self._remote_ok() or self._panel_ok()):
+                return self._reply(401, {"ok": False, "error": "bad token"})
+            return self._reply(200, lock_pc())
+        if path == "/jobs/refresh":                             # panel: scan JobMail now + pull new updates
+            if not self._panel_ok():
+                return self._reply(401, {"ok": False, "error": "bad token"})
+            threading.Thread(target=jm_refresh, daemon=True).start()
+            return self._reply(200, {"ok": True})
+        if path == "/jobs/seen":                                # panel opened the JobMail popup
+            if not self._panel_ok():
+                return self._reply(401, {"ok": False, "error": "bad token"})
+            jm_mark_seen()
+            return self._reply(200, {"ok": True})
         if path.startswith("/music/"):                          # panel Music screen: play_pause|next|prev|vol/N|pl/N
             if not self._panel_ok():
                 return self._reply(401, {"ok": False, "error": "bad token"})
@@ -843,6 +1193,8 @@ class Handler(BaseHTTPRequestHandler):
                     time.sleep(0.35)                            # let the browser update its state before we answer
                 elif parts[0] == "vol":
                     set_volume(int(parts[1]))
+                elif parts[0] == "mute":
+                    speaker_mute("toggle")
                 elif parts[0] == "pl":
                     p = load_layout().get("music", [])[int(parts[1])]
                     run_spec({"ytm": p["url"]})
@@ -871,7 +1223,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._reply(400, {"ok": False, "error": "bad JSON"})
         if path == "/api/layout":
             try:
-                d = save_layout(data.get("tiles", []), data.get("theme"), data.get("music"), data.get("grid"), data.get("icon"))
+                d = save_layout(data.get("tiles", []), data.get("theme"), data.get("music"), data.get("grid"), data.get("icon"),
+                                mode=int(data.get("mode", 0) or 0), apps=data.get("apps"), colors=data.get("colors"))
             except ValueError as e:
                 return self._reply(400, {"ok": False, "error": str(e)})
             print(f"[deck] layout saved (v{d['version']}, {len(d['tiles'])} tiles)", flush=True)
@@ -1005,6 +1358,479 @@ def install_autostart():
     print("If Windows Firewall asks, allow Python on PRIVATE networks.")
 
 
+# ---------------------------------------------------------------- discovery: tell the panel where this PC is
+DISCOVERY_PORT = 8766
+
+
+def _local_ipv4s() -> list[str]:
+    import socket
+    ips = set()
+    try:
+        for fam, _, _, _, addr in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ips.add(addr[0])
+    except OSError:
+        pass
+    return sorted(ip for ip in ips if not ip.startswith(("127.", "169.254.")))
+
+
+# ---------- Soundboard: sounds/*.wav|*.mp3 (python make_sounds.py makes 12 defaults); first 12 = panel buttons
+
+SOUNDS_DIR = HERE / "sounds"
+MAX_SOUNDS = 12
+SOUND_ICONS = [("vine", "flash", "#A78BFA"), ("pipe", "wrench", "#9AA3B2"), ("damage", "emoticon-sad", "#F87171"),
+               ("windows", "close-octagon", "#60A5FA"), ("taco", "bell-ring", "#A78BFA"), ("bonk", "hammer-wrench", "#FBBF24"),
+               ("violin", "emoticon-sad", "#60A5FA"), ("among", "account-group", "#F87171"), ("weide", "movie-open", "#FBBF24"),
+               ("rizz", "heart", "#F472B6"),
+               ("horn", "bullhorn", "#F87171"), ("rim", "music-note", "#FBBF24"), ("trombone", "emoticon-sad", "#60A5FA"),
+               ("cricket", "bug", "#34D399"), ("applau", "hand-clap", "#F472B6"), ("drum", "music-box-multiple", "#A78BFA"),
+               ("bruh", "emoticon-neutral", "#9AA3B2"), ("wow", "star-face", "#FBBF24"), ("ding", "bell-ring", "#22D3EE"),
+               ("laser", "flash", "#22D3EE"), ("fail", "close-octagon", "#F87171"), ("victory", "trophy", "#FBBF24"),
+               ("laugh", "emoticon-lol", "#F97316")]
+
+
+def sounds_sig() -> int:
+    """Changes when files are added/removed/renamed in sounds/ (so the panel refreshes its buttons)."""
+    if not SOUNDS_DIR.is_dir():
+        return 0
+    import zlib
+    names = "|".join(sorted(f.name for f in SOUNDS_DIR.iterdir() if f.suffix.lower() in (".wav", ".mp3")))
+    return zlib.crc32(names.encode()) % 997 + 1
+
+
+def layout_v(d: dict) -> int:
+    return sounds_sig() * 1000000 + int(d["version"]) * 4 + _mode["i"]
+
+
+def list_sounds() -> list:
+    if not SOUNDS_DIR.is_dir():
+        return []
+    files = sorted(f for f in SOUNDS_DIR.iterdir() if f.suffix.lower() in (".wav", ".mp3"))[:MAX_SOUNDS]
+    out = []
+    for f in files:
+        name = f.stem.split("_", 1)[1] if "_" in f.stem and f.stem.split("_", 1)[0].isdigit() else f.stem
+        name = name.replace("_", " ").replace("-", " ").strip().title().replace("Mlg", "MLG")
+        ic, col = next(((i, c) for k, i, c in SOUND_ICONS if k in f.stem.lower()), ("music-note", "#F59E0B"))
+        out.append({"name": name[:18], "icon": ic, "color": col, "file": f})
+    return out
+
+
+SND_ROUTE = HERE / "sound_route.json"            # {"discord": true} = also play into VB-CABLE (Discord's mic)
+_snd_gen = [0]
+_cable = {"t": 0.0, "dev": None}
+
+
+def sound_route() -> bool:
+    try:
+        return bool(json.loads(SND_ROUTE.read_text(encoding="utf-8")).get("discord"))
+    except (OSError, ValueError):
+        return False
+
+
+def cable_device():
+    """Output device index of VB-CABLE ("CABLE Input"), or None. Cached for 30 s."""
+    if time.time() - _cable["t"] < 30:
+        return _cable["dev"]
+    dev = None
+    try:
+        import sounddevice as sd
+        api = sd.default.hostapi
+        for i, d in enumerate(sd.query_devices()):
+            if d["max_output_channels"] > 0 and d["hostapi"] == api and "cable input" in d["name"].lower():
+                dev = i
+                break
+    except Exception:
+        pass
+    _cable.update(t=time.time(), dev=dev)
+    return dev
+
+
+def sound_state() -> dict:
+    return {"r": int(sound_route()), "c": int(cable_device() is not None), "g": int(round(discord_gain() * 100)),
+            "l": int(round(local_gain() * 100))}
+
+
+def set_local_gain(pct: int) -> dict:
+    global _np_ver
+    _save_route(local=max(5, min(100, int(pct))) / 100)
+    with _np_lock:
+        _np_ver += 1
+    return {"ok": True, "sbr": sound_state()}
+
+
+def set_discord_gain(pct: int) -> dict:
+    global _np_ver
+    _save_route(gain=max(5, min(100, int(pct))) / 100)
+    with _np_lock:
+        _np_ver += 1
+    return {"ok": True, "sbr": sound_state()}
+
+
+def discord_gain() -> float:
+    """Soundboard volume in Discord (sound_route.json "gain", 0.05-1.0; default 0.6). Speakers stay at 100%."""
+    try:
+        g = float(json.loads(SND_ROUTE.read_text(encoding="utf-8")).get("gain", 0.6))
+    except (OSError, ValueError, TypeError):
+        g = 0.6
+    return max(0.05, min(1.0, g))
+
+
+def local_gain() -> float:
+    """Soundboard volume on this PC's speakers/headphones (sound_route.json "local", default 1.0)."""
+    try:
+        g = float(json.loads(SND_ROUTE.read_text(encoding="utf-8")).get("local", 1.0))
+    except (OSError, ValueError, TypeError):
+        g = 1.0
+    return max(0.05, min(1.0, g))
+
+
+def _save_route(**kw):
+    d = {"discord": sound_route(), "gain": discord_gain(), "local": local_gain(), **kw}
+    SND_ROUTE.write_text(json.dumps(d), encoding="utf-8")
+
+
+def set_sound_route(on: bool) -> dict:
+    global _np_ver
+    _save_route(discord=bool(on))
+    with _np_lock:
+        _np_ver += 1
+    return {"ok": True, "sbr": sound_state()}
+
+
+def _play_on(dev, data, rate: int, gen: int, gain: float = 1.0):
+    import sounddevice as sd
+    if gain < 1.0:
+        data = (data.astype("float32") * gain).astype("int16")
+    try:
+        with sd.OutputStream(device=dev, samplerate=rate, channels=data.shape[1], dtype="int16") as st:
+            for i in range(0, len(data), 2048):
+                if _snd_gen[0] != gen:
+                    return
+                st.write(data[i:i + 2048])
+    except Exception as e:
+        print(f"[deck] sound on device {dev}: {e}", flush=True)
+
+
+def play_sound(idx: int):
+    """Plays on the PC's speakers and, with "To Discord" on, into VB-CABLE too (Discord's input = CABLE Output).
+    A new sound stops the last one. MP3s play on the speakers only."""
+    if not IS_WIN:
+        return
+    import ctypes
+    _snd_gen[0] += 1
+    gen = _snd_gen[0]
+    mci = ctypes.windll.winmm.mciSendStringW
+    mci("close deck_snd", None, 0, None)
+    if idx < 0:
+        return
+    s = list_sounds()
+    if idx >= len(s):
+        return
+    f = s[idx]["file"]
+    import numpy as np
+    if f.suffix.lower() != ".wav":
+        try:
+            import miniaudio                              # MP3 -> 16-bit PCM, no ffmpeg needed
+            snd = miniaudio.decode_file(str(f), output_format=miniaudio.SampleFormat.SIGNED16)
+            ch, sw, rate, raw = snd.nchannels, 2, snd.sample_rate, snd.samples.tobytes()
+        except Exception:
+            mci(f'open "{f}" type mpegvideo alias deck_snd', None, 0, None)
+            mci("play deck_snd", None, 0, None)
+            return
+    else:
+        import wave
+        with wave.open(str(f), "rb") as w:
+            ch, sw, rate = w.getnchannels(), w.getsampwidth(), w.getframerate()
+            raw = w.readframes(w.getnframes())
+    if sw != 2:
+        import winsound
+        winsound.PlaySound(str(f), winsound.SND_FILENAME | winsound.SND_ASYNC)
+        return
+    data = np.frombuffer(raw, dtype=np.int16).reshape(-1, ch)
+    devs = [None]                                     # None = Windows' default speakers
+    cab = cable_device() if sound_route() else None
+    if cab is not None:
+        devs.append(cab)
+    for d in devs:
+        threading.Thread(target=_play_on, args=(d, data, rate, gen, local_gain() if d is None else discord_gain()), daemon=True).start()
+
+
+# ---------- On Air: Windows records which app is using the mic / camera right now (Settings > Privacy)
+
+_air: dict = {"on": 0, "app": "", "cam": 0, "t": ""}
+
+
+AIR_IGNORE = {"lghub_agent.exe", "nvcontainer.exe", "steam.exe", "steamwebhelper.exe", "nvidia overlay.exe",
+              "nvidia broadcast.exe", "voicemeeter.exe", "obs64.exe"}
+
+
+def _air_ignored(key: str) -> bool:
+    """Background helpers and games (their voice chat keeps the mic open) don't count as being on a call."""
+    path = key.replace("#", "\\").lower()
+    return path.rsplit("\\", 1)[-1] in AIR_IGNORE or any(g in path for g in GAME_PATHS)
+
+
+def _caps_in_use(cap: str) -> list:
+    import winreg
+    base = "Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\" + cap
+    found = []
+
+    def walk(key):
+        i = 0
+        while True:
+            try:
+                name = winreg.EnumKey(key, i)
+            except OSError:
+                return
+            i += 1
+            try:
+                with winreg.OpenKey(key, name) as sub:
+                    if name == "NonPackaged":
+                        walk(sub)
+                        continue
+                    try:
+                        start = winreg.QueryValueEx(sub, "LastUsedTimeStart")[0]
+                        stop = winreg.QueryValueEx(sub, "LastUsedTimeStop")[0]
+                    except OSError:
+                        continue
+                    if start and not stop and not _air_ignored(name):
+                        found.append(name)
+            except OSError:
+                continue
+
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            with winreg.OpenKey(hive, base) as k:
+                walk(k)
+        except OSError:
+            pass
+    return found
+
+
+def _cap_app_name(key: str) -> str:
+    if "#" in key:                                   # NonPackaged: C:#Program Files#...#brave.exe
+        exe = key.rsplit("#", 1)[-1].lower()
+        return APP_NAMES.get(exe) or (exe[:-4] if exe.endswith(".exe") else exe).capitalize()
+    return key.split("_", 1)[0].rsplit(".", 1)[-1]   # Microsoft.WindowsCamera_8wekyb3d8bbwe -> WindowsCamera
+
+
+def _air_thread():
+    global _np_ver
+    while True:
+        try:
+            mic, cam = _caps_in_use("microphone"), _caps_in_use("webcam")
+            on = bool(mic or cam)
+            app = _cap_app_name((mic or cam)[0]) if on else ""
+            cur = {"on": int(on), "app": app, "cam": int(bool(cam)),
+                   "t": (_air["t"] if _air["on"] and on else time.strftime("%H:%M")) if on else ""}
+            if cur != _air:
+                with _np_lock:
+                    _air.clear(); _air.update(cur); _np_ver += 1
+        except Exception:
+            pass
+        time.sleep(1)
+
+
+# ---------- Interview: next interview from JobMail (+ its Meet link), "Get ready", how it went
+
+_iv: dict = {"meet": ""}
+IV_LOG = HERE / "interview_log.json"
+
+
+def interview_ready() -> dict:
+    """Pause music, open the Meet link (the panel turns the desk lights on itself)."""
+    try:
+        if (_np.get("s") == "playing"):
+            music_control("play_pause")
+    except Exception:
+        pass
+    if _iv.get("meet"):
+        run_spec({"browser": _iv["meet"]})
+    return {"ok": True, "meet": bool(_iv.get("meet"))}
+
+
+def interview_rate(n: int, company: str = "") -> dict:
+    try:
+        log = json.loads(IV_LOG.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        log = []
+    log.append({"company": _iv.get("company", company), "at": _iv.get("at", ""), "rating": ["bad", "ok", "great"][max(0, min(2, n))],
+                "logged": time.strftime("%Y-%m-%d %H:%M")})
+    IV_LOG.write_text(json.dumps(log, indent=1, ensure_ascii=False), encoding="utf-8")
+    return {"ok": True}
+
+
+# ---------- JobMail (deck.yaml `jobmail: http://server`): new job-mail updates for the header chip + popup ----------
+
+_jm: dict = {}                                    # summary sent to the panel as "jm" in /layout
+_jm_raw: dict = {}                                # last /api/data from JobMail
+JM_SEEN = HERE / "jobmail_seen.json"              # {"seen": ts, "prev": ts}: when the popup was opened
+JM_CATS = {"interview": 0, "under_review": 1, "declined": 2}
+
+
+def _jm_seen() -> dict:
+    try:
+        return json.loads(JM_SEEN.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        t = time.time() - 86400                   # first run: only the last day counts as new
+        return {"seen": t, "prev": t}
+
+
+def _jm_ts(s) -> float:
+    from datetime import datetime
+    try:
+        d = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+        return (d if d.tzinfo else d.astimezone()).timestamp()
+    except ValueError:
+        return 0.0
+
+
+def _jm_when(ts: float) -> str:
+    lt, now = time.localtime(ts), time.localtime()
+    if lt.tm_yday == now.tm_yday and lt.tm_year == now.tm_year:
+        return time.strftime("%H:%M", lt)
+    if time.time() - ts < 6 * 86400:
+        return time.strftime("%a", lt)
+    return time.strftime("%d %b", lt).lstrip("0")
+
+
+def _jm_summary(d: dict) -> dict:
+    seen = _jm_seen()
+    mails = [m for m in d.get("emails", []) if m.get("category") in JM_CATS]
+    for m in mails:
+        m["_ts"] = _jm_ts(m.get("received_at"))
+    mails.sort(key=lambda m: m["_ts"], reverse=True)
+    now = time.time()
+    ivs = sorted((t, m) for m in d.get("emails", []) if m.get("category") == "interview"
+                 for t in [_jm_ts(m.get("interview_at")) if m.get("interview_at") else 0] if t >= now - 7200)
+    iv, ivx = "", {}
+    if ivs:
+        t, m = ivs[0]
+        iv = f"{m.get('company') or '?'} · {time.strftime('%a %d %b, %H:%M', time.localtime(t))}"
+        meet = ""
+        for e in d.get("events", []):                  # the calendar event at that time carries the Meet link
+            if e.get("meet") and abs(_jm_ts(e.get("start")) - t) < 1800:
+                meet = e["meet"]
+                break
+        _iv.update(meet=meet, company=m.get("company") or "", at=m.get("interview_at") or "")
+        ivx = {"ivt": int(t), "ivc": (m.get("company") or "?")[:30], "ivr": (m.get("role") or "")[:60],
+               "ivm": int(bool(meet)), "ivh": time.strftime("%H:%M", time.localtime(t))}
+    cnt = {k: sum(1 for m in mails if m["category"] == k) for k in JM_CATS}
+    st = d.get("state") or {}
+    err = ""
+    if st.get("signin_needed"):
+        err = "JobMail needs you to sign in to Google again"
+    elif st.get("error") or st.get("calendar_error"):
+        err = "JobMail: " + str(st.get("error") or st.get("calendar_error"))[:80]
+    return {
+        "n": sum(1 for m in mails if m["_ts"] > seen["seen"]),
+        "t": len(mails),
+        "iv": iv,
+        "sy": ("Synced " + time.strftime("%H:%M", time.localtime(st["last_run"]))) if st.get("last_run") else "",
+        "c": f"Applied {cnt['under_review']} · Interview {cnt['interview']} · Declined {cnt['declined']}",
+        "r": [[(m.get("company") or "?")[:40], (m.get("role") or m.get("subject") or "")[:70], JM_CATS[m["category"]],
+               _jm_when(m["_ts"]), int(m["_ts"] > seen["prev"])] for m in mails[:6]],
+        "e": err,
+        **ivx,
+    }
+
+
+def _jm_publish(summary: dict):
+    global _np_ver
+    with _np_lock:
+        if summary != _jm:
+            _jm.clear(); _jm.update(summary); _np_ver += 1
+
+
+def jm_mark_seen():
+    s = _jm_seen()
+    JM_SEEN.write_text(json.dumps({"seen": time.time(), "prev": s["seen"]}), encoding="utf-8")
+    if _jm_raw:
+        _jm_publish(_jm_summary(_jm_raw))
+
+
+_jm_wake = threading.Event()          # set -> fetch JobMail now instead of waiting the 2 minutes
+_jm_scan_path = None                   # JobMail "scan now" path that worked (auto-detected once)
+JM_SCAN_PATHS = ["/api/scan", "/api/sync", "/api/refresh", "/api/check", "/api/fetch", "/scan", "/sync", "/refresh"]
+
+
+def jm_refresh() -> dict:
+    """Panel's refresh button: ask JobMail to scan the mailbox now, then pull fresh data (now and again in 20 s)."""
+    global _jm_scan_path
+    import urllib.request
+    import urllib.error
+    cfg = _cache.get("cfg") or {}
+    url = str(cfg.get("jobmail") or "").rstrip("/")
+    if not url:
+        return {"ok": False, "error": "no jobmail in deck.yaml"}
+    paths = [cfg["jobmail_scan"]] if cfg.get("jobmail_scan") else ([_jm_scan_path] if _jm_scan_path else JM_SCAN_PATHS)
+    used = None
+    for path in paths:
+        try:
+            req = urllib.request.Request(url + "/" + str(path).lstrip("/"), data=b"{}", method="POST",
+                                         headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=8) as r:
+                if 200 <= r.status < 300:
+                    used = path
+                    break
+        except urllib.error.HTTPError as e:
+            if e.code not in (404, 405):        # exists but failed: stop guessing
+                used = None
+                break
+        except Exception:                       # noqa: BLE001  server busy scanning / unreachable
+            break
+    if used and not cfg.get("jobmail_scan"):
+        _jm_scan_path = used
+    _jm_wake.set()
+    threading.Timer(20, _jm_wake.set).start()   # scans take a while: pull again shortly
+    return {"ok": True, "scan": used or ""}
+
+
+def _jobmail_thread():
+    """Every 2 minutes: JobMail /api/data -> small summary for the panel (the full answer is ~200 KB)."""
+    import urllib.request
+    while True:
+        try:
+            load_tiles()                          # re-reads deck.yaml when it changed
+        except Exception:
+            pass
+        url = str((_cache.get("cfg") or {}).get("jobmail") or "").rstrip("/")
+        if url:
+            try:
+                with urllib.request.urlopen(url + "/api/data", timeout=15) as r:
+                    d = json.load(r)
+                _jm_raw.clear(); _jm_raw.update(d)
+                _jm_publish(_jm_summary(d))
+            except Exception as e:
+                s = dict(_jm) or {"n": 0, "t": 0, "iv": "", "sy": "", "c": "", "r": []}
+                s["e"] = f"JobMail is not reachable ({type(e).__name__})"
+                _jm_publish(s)
+        _jm_wake.wait(120)
+        _jm_wake.clear()
+
+
+def _discovery_thread(port: int):
+    """Every 5 s broadcast 'SDK1 <ip> <port> <hmac>' on each network, so the panel follows IP changes
+    (DHCP) by itself. The HMAC (key = pc_token) lets the panel ignore anyone else."""
+    import socket
+    key = (Handler.token or "").encode()
+    while True:
+        for ip in _local_ipv4s():
+            # SDK1 = for the panel (pc_token); SDKR = same, signed with pc_remote_token, for the home server
+            packets = [(f"SDK1 {ip} {port}", key)] + ([(f"SDKR {ip} {port}", Handler.remote_token.encode())]
+                                                        if Handler.remote_token else [])
+            try:
+                with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                    s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+                    s.bind((ip, 0))
+                    for msg, k in packets:
+                        data = f"{msg} {hmac.new(k, msg.encode(), hashlib.sha256).hexdigest()}".encode()
+                        for dst in ("255.255.255.255", ip.rsplit(".", 1)[0] + ".255"):
+                            s.sendto(data, (dst, DISCOVERY_PORT))
+            except OSError:
+                pass
+        time.sleep(5)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--install", action="store_true", help="autostart at Windows logon")
@@ -1038,13 +1864,19 @@ def main():
         time.sleep(1.5)  # time to focus the target window
         return run_spec(c["tiles"][tid][1])
     Handler.token = load_token()
+    Handler.remote_token = load_remote_token()
     pc = c["cfg"].get("pc") or {}
     port = int(pc.get("port", 8765))
     print(f"SmartDeck PC agent on port {port} - {len(load_layout()['tiles'])} shortcut(s). "
           f"Editor: http://127.0.0.1:{port}/edit  (Ctrl+C to stop)", flush=True)
     if IS_WIN:
         threading.Thread(target=_np_thread, name="now-playing", daemon=True).start()
+        threading.Thread(target=_vol_thread, name="volume", daemon=True).start()
         threading.Thread(target=_stats_thread, name="pc-stats", daemon=True).start()
+        threading.Thread(target=_mode_thread, name="modes", daemon=True).start()
+        threading.Thread(target=_air_thread, name="on-air", daemon=True).start()
+    threading.Thread(target=_discovery_thread, args=(port,), name="discovery", daemon=True).start()
+    threading.Thread(target=_jobmail_thread, name="jobmail", daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
 
 

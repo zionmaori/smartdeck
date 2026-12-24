@@ -10,9 +10,15 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
+#include "lwip/sockets.h"
+#include "mbedtls/md.h"
+#include "esp_netif.h"
+#include <atomic>
+#include <cerrno>
+#include <cstring>
 #include <string>
 
-enum DeckNetKind { DECK_NET_LAYOUT = 0, DECK_NET_RUN = 1, DECK_NET_MUSIC = 2 };
+enum DeckNetKind { DECK_NET_LAYOUT = 0, DECK_NET_RUN = 1, DECK_NET_MUSIC = 2, DECK_NET_VOL = 3, DECK_NET_MODE = 4 };
 
 struct DeckNetReq {
   int kind, slot;
@@ -22,6 +28,7 @@ struct DeckNetReq {
 struct DeckNetResp {
   int kind, slot, status;  // status < 0 = could not connect / timed out
   std::string body;
+  std::string err;         // why it failed (status < 0), for the PC connection popup
   uint32_t gen;
 };
 struct DeckNetWorker {
@@ -36,6 +43,20 @@ static volatile uint32_t deck_net_gen = 0;            // current worker generati
 static volatile uint32_t deck_net_busy_since = 0;     // millis() when the current request started, 0 = idle
 static volatile int deck_net_alive = 0;               // worker tasks that exist (incl. abandoned ones still stuck)
 
+static std::string deck_net_base;                    // "http://ip:port" of the PC agent (main loop only)
+
+// human-readable reason for a failed connection
+static std::string deck_net_why(esp_err_t e, int en) {
+  if (en == ECONNREFUSED || en == ECONNRESET)
+    return "The PC answered, but the SmartDeck agent isn't listening (agent not running, or a different port).";
+  if (en == EHOSTUNREACH || en == ENETUNREACH)
+    return "No route to the PC (panel Wi-Fi problem, or the PC is on another network).";
+  if (e == ESP_ERR_HTTP_CONNECT || e == ESP_ERR_HTTP_EAGAIN || en == EAGAIN || en == ETIMEDOUT || en == EINPROGRESS)
+    return "No answer from this address: the PC's IP may have changed, the PC is asleep/off, "
+           "or Windows Firewall blocks the agent.";
+  return std::string("Connection failed (") + esp_err_to_name(e) + (en ? ", errno " + std::to_string(en) : "") + ").";
+}
+
 static void deck_net_task(void *arg) {
   DeckNetWorker *w = static_cast<DeckNetWorker *>(arg);
   for (;;) {
@@ -45,7 +66,7 @@ static void deck_net_task(void *arg) {
       continue;
     }
     if (w->gen == deck_net_gen) deck_net_busy_since = esphome::millis() | 1;
-    auto *out = new DeckNetResp{r->kind, r->slot, -1, std::string(), w->gen};
+    auto *out = new DeckNetResp{r->kind, r->slot, -1, std::string(), std::string(), w->gen};
     esp_http_client_config_t cfg = {};
     cfg.url = r->url.c_str();
     cfg.timeout_ms = 3000;
@@ -55,15 +76,22 @@ static void deck_net_task(void *arg) {
     if (c != nullptr) {
       esp_http_client_set_header(c, "X-Deck-Token", deck_net_token.c_str());
       if (r->post) esp_http_client_set_header(c, "Content-Type", "application/json");
-      if (esp_http_client_open(c, r->post ? 2 : 0) == ESP_OK) {
+      esp_err_t e = esp_http_client_open(c, r->post ? 2 : 0);
+      if (e == ESP_OK) {
         if (!r->post || esp_http_client_write(c, "{}", 2) == 2) {
           if (esp_http_client_fetch_headers(c) >= 0) {
             out->status = esp_http_client_get_status_code(c);
             char buf[512];
             int n;
             while ((n = esp_http_client_read(c, buf, sizeof(buf))) > 0 && out->body.size() < 16384) out->body.append(buf, n);
+          } else {
+            out->err = "Connected to the PC, but the agent didn't reply in time (weak Wi-Fi or the PC is busy).";
           }
+        } else {
+          out->err = "Connected, but sending the request failed (Wi-Fi dropped).";
         }
+      } else {
+        out->err = deck_net_why(e, esp_http_client_get_errno(c));
       }
       esp_http_client_close(c);
       esp_http_client_cleanup(c);
@@ -96,11 +124,105 @@ static inline void deck_net_spawn() {
   if (xTaskCreatePinnedToCore(deck_net_task, "deck_net", 8192, w, 4, nullptr, 0) == pdPASS) deck_net_alive = deck_net_alive + 1;
 }
 
+// ---- PC discovery: the agent broadcasts "SDK1 <ip> <port> <hmac>" (UDP 8766) every few seconds, where
+// hmac = HMAC-SHA256(pc_token, "SDK1 <ip> <port>"). Only the real agent knows the token, so nobody else can
+// point the panel (and its token header) at another machine. Replays just repeat the PC's own address.
+static volatile uint32_t deck_net_found_ip = 0;      // network byte order, 0 = nothing heard yet
+static volatile int deck_net_found_port = 0;
+static volatile uint32_t deck_net_heard_ms = 0;      // last valid announcement
+
+// Same socket: "SDKV <vol> <mute> <hmac>" = the PC volume just changed (headset wheel, Windows...), so the
+// panel follows at once instead of on the next 4 s poll. Holds vol | mute << 8, -1 = nothing new.
+static std::atomic<int> deck_net_vol_pkt{-1};
+
+static bool deck_net_signed(const std::string &msg, const char *mac) {
+  unsigned char h[32];
+  if (strlen(mac) != 64 ||
+      mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), (const unsigned char *) deck_net_token.data(),
+                      deck_net_token.size(), (const unsigned char *) msg.data(), msg.size(), h) != 0) return false;
+  char hex[65];
+  for (int i = 0; i < 32; i++) snprintf(hex + 2 * i, 3, "%02x", h[i]);
+  unsigned diff = 0;                                  // constant-time compare
+  for (int i = 0; i < 64; i++) diff |= (unsigned) (hex[i] ^ mac[i]);
+  return diff == 0;
+}
+
+static void deck_net_disc_task(void *) {
+  int s = -1;
+  for (;;) {
+    if (s < 0) {
+      s = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+      sockaddr_in a = {};
+      a.sin_family = AF_INET;
+      a.sin_port = htons(8766);
+      a.sin_addr.s_addr = htonl(INADDR_ANY);
+      if (s < 0 || ::bind(s, (sockaddr *) &a, sizeof(a)) != 0) {
+        if (s >= 0) ::close(s);
+        s = -1;
+        vTaskDelay(pdMS_TO_TICKS(5000));   // Wi-Fi not up yet
+        continue;
+      }
+    }
+    char buf[160];
+    int n = ::recv(s, buf, sizeof(buf) - 1, 0);
+    if (n <= 0) { ::close(s); s = -1; vTaskDelay(pdMS_TO_TICKS(1000)); continue; }
+    buf[n] = 0;
+    char ip[20] = {0}, mac[70] = {0};
+    int port = 0, vol = -1, mute = 0;
+    if (sscanf(buf, "SDKV %d %d %69s", &vol, &mute, mac) == 3) {
+      if (vol >= 0 && vol <= 100 && (mute == 0 || mute == 1) &&
+          deck_net_signed("SDKV " + std::to_string(vol) + " " + std::to_string(mute), mac))
+        deck_net_vol_pkt = vol | (mute << 8);
+      continue;
+    }
+    if (sscanf(buf, "SDK1 %19s %d %69s", ip, &port, mac) != 3 || strlen(mac) != 64 || port <= 0 || port > 65535) continue;
+    std::string msg = std::string("SDK1 ") + ip + " " + std::to_string(port);
+    if (!deck_net_signed(msg, mac)) continue;
+    in_addr ia;
+    if (inet_aton(ip, &ia) == 0) continue;
+    // only an address on the panel's own subnet (the PC also announces its WSL/VirtualBox adapters)
+    esp_netif_ip_info_t me;
+    esp_netif_t *nif = esp_netif_get_default_netif();
+    if (nif == nullptr || esp_netif_get_ip_info(nif, &me) != ESP_OK || me.ip.addr == 0) continue;
+    if ((ia.s_addr & me.netmask.addr) != (me.ip.addr & me.netmask.addr)) continue;
+    deck_net_found_port = port;
+    deck_net_found_ip = ia.s_addr;
+    deck_net_heard_ms = esphome::millis() | 1;
+  }
+}
+
+static inline std::string deck_net_ip_str(uint32_t ip) {
+  in_addr ia;
+  ia.s_addr = ip;
+  return std::string(inet_ntoa(ia));
+}
+
+static inline void deck_net_set_host(const std::string &host, int port) {
+  deck_net_base = "http://" + host + ":" + std::to_string(port);
+}
+
+// main loop: true (once) when a signed announcement names a different address than the one in use
+static inline bool deck_net_take_found(uint32_t cur_ip, int cur_port, uint32_t &ip, int &port) {
+  ip = deck_net_found_ip;
+  port = deck_net_found_port;
+  return ip != 0 && (ip != cur_ip || port != cur_port);
+}
+
 static inline void deck_net_start(const char *token) {
   if (deck_net_resp_q != nullptr) return;
   deck_net_token = token;
   deck_net_resp_q = xQueueCreate(8, sizeof(DeckNetResp *));
   deck_net_spawn();
+  xTaskCreatePinnedToCore(deck_net_disc_task, "deck_disc", 4096, nullptr, 3, nullptr, 0);
+}
+
+// "Reconnect": drop a worker that is stuck on a dead address and start clean
+static inline void deck_net_reconnect() {
+  if (deck_net_busy_since != 0 && deck_net_alive < 3) {
+    deck_net_gen = deck_net_gen + 1;
+    deck_net_spawn();
+  }
+  deck_net_layout_busy = false;
 }
 
 // call often from the main loop: replaces a worker that has been stuck on one request for > 12 s
@@ -120,7 +242,7 @@ static inline bool deck_net_send(int kind, int slot, const std::string &url, boo
     if (deck_net_layout_busy) return false;
     deck_net_layout_busy = true;
   }
-  auto *r = new DeckNetReq{kind, slot, url, post};
+  auto *r = new DeckNetReq{kind, slot, url.size() && url[0] == '/' ? deck_net_base + url : url, post};
   if (xQueueSend(deck_net_req_q, &r, 0) != pdTRUE) {
     if (kind == DECK_NET_LAYOUT) deck_net_layout_busy = false;
     delete r;

@@ -18,6 +18,7 @@ preview/
 
 # runtime / tooling
 agent.log*
+jobmail_seen.json
 .esphome/
 .cache/
 .venv/
@@ -27,3 +28,13 @@ __pycache__/
 # personal notes and private projects
 CLAUDE.md
 homedash-copy/
+interview_log.json
+sound_route.json
+sounds/*.mp3
+
+# temporary sync bundles / per-machine agent files
+.deck_sync.tgz
+.deck_git.tgz
+.smartdeck_task.xml
+.mic_level
+pc_name.txt

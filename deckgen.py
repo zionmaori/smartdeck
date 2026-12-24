@@ -70,7 +70,7 @@ ACCENT = {  # active colour per domain
 }
 DEFAULT_ACCENT = "0x2DD4BF"
 # icons the SmartDeck Editor can pick for PC shortcuts (all compiled into the panel's icon font)
-PC_ICON_SET = ['microsoft-visual-studio-code', 'console', 'console-line', 'powershell', 'bash', 'git', 'github', 'gitlab', 'docker', 'kubernetes', 'code-braces', 'code-tags', 'language-python', 'language-javascript', 'language-typescript', 'database', 'server', 'cloud', 'cloud-upload', 'cloud-download', 'api', 'bug', 'rocket-launch', 'web', 'google-chrome', 'firefox', 'microsoft-edge', 'apple-safari', 'opera', 'email', 'gmail', 'microsoft-outlook', 'calendar', 'calendar-today', 'note-text', 'notebook', 'file-document', 'file-word', 'file-excel', 'file-powerpoint', 'file-pdf-box', 'folder', 'folder-open', 'folder-download', 'folder-home', 'microsoft-teams', 'slack', 'whatsapp', 'skype', 'video', 'video-account', 'phone', 'message', 'chat', 'chat-processing-outline', 'forum', 'creation', 'robot', 'robot-outline', 'brain', 'lightbulb-on-outline', 'star', 'heart', 'spotify', 'music', 'music-note', 'play-pause', 'play', 'pause', 'stop', 'skip-next', 'skip-previous', 'volume-high', 'volume-low', 'volume-off', 'volume-plus', 'volume-minus', 'microphone', 'microphone-off', 'headphones', 'speaker', 'youtube', 'playlist-music', 'playlist-play', 'album', 'radio', 'guitar-electric', 'piano', 'dumbbell', 'meditation', 'compass-outline', 'netflix', 'twitch', 'movie-open', 'television', 'steam', 'controller', 'gamepad-variant', 'minecraft', 'sony-playstation', 'nintendo-switch', 'trophy', 'monitor', 'monitor-lock', 'monitor-off', 'monitor-screenshot', 'monitor-dashboard', 'monitor-multiple', 'laptop', 'desktop-tower', 'keyboard', 'mouse', 'camera', 'image', 'image-edit', 'palette', 'brush', 'draw', 'pencil', 'crop', 'scissors-cutting', 'content-copy', 'content-paste', 'content-cut', 'undo', 'redo', 'magnify', 'cog', 'cog-outline', 'tune', 'wrench', 'hammer-wrench', 'shield-lock', 'lock', 'lock-open', 'key', 'account', 'account-group', 'power', 'restart', 'sleep', 'weather-night', 'timer', 'timer-outline', 'clock', 'alarm', 'bell', 'bell-sleep', 'bell-off', 'wifi', 'bluetooth', 'usb', 'lan', 'download', 'upload', 'sync', 'refresh', 'chart-box-outline', 'chart-line', 'calculator', 'currency-usd', 'cart', 'shopping', 'home', 'home-assistant', 'lightbulb', 'lamp', 'desk-lamp', 'fan', 'air-conditioner', 'thermometer', 'water-boiler', 'fire', 'coffee', 'food', 'pizza', 'beer', 'car', 'airplane', 'map-marker', 'earth', 'check', 'close', 'plus', 'minus', 'arrow-right', 'arrow-left', 'arrow-up', 'arrow-down', 'open-in-new', 'link', 'apps', 'view-grid', 'view-dashboard', 'dots-horizontal', 'flash', 'speedometer', 'gauge', 'chip', 'memory', 'water-percent', 'battery', 'solar-power', 'lightning-bolt', 'star-outline', 'bookmark', 'tag', 'flag', 'pin']
+PC_ICON_SET = ['microsoft-visual-studio-code', 'console', 'console-line', 'powershell', 'bash', 'git', 'github', 'gitlab', 'docker', 'kubernetes', 'code-braces', 'code-tags', 'language-python', 'language-javascript', 'language-typescript', 'database', 'server', 'cloud', 'cloud-upload', 'cloud-download', 'api', 'bug', 'rocket-launch', 'web', 'google-chrome', 'firefox', 'microsoft-edge', 'apple-safari', 'opera', 'email', 'gmail', 'microsoft-outlook', 'calendar', 'calendar-today', 'note-text', 'notebook', 'file-document', 'file-word', 'file-excel', 'file-powerpoint', 'file-pdf-box', 'folder', 'folder-open', 'folder-download', 'folder-home', 'microsoft-teams', 'slack', 'whatsapp', 'skype', 'video', 'video-account', 'phone', 'message', 'chat', 'chat-processing-outline', 'forum', 'creation', 'robot', 'robot-outline', 'brain', 'lightbulb-on-outline', 'star', 'heart', 'spotify', 'music', 'music-note', 'play-pause', 'play', 'pause', 'stop', 'skip-next', 'skip-previous', 'volume-high', 'volume-low', 'volume-off', 'volume-plus', 'volume-minus', 'microphone', 'microphone-off', 'headphones', 'speaker', 'youtube', 'playlist-music', 'playlist-play', 'album', 'radio', 'guitar-electric', 'piano', 'dumbbell', 'meditation', 'compass-outline', 'netflix', 'twitch', 'movie-open', 'television', 'steam', 'controller', 'gamepad-variant', 'minecraft', 'sony-playstation', 'nintendo-switch', 'trophy', 'monitor', 'monitor-lock', 'monitor-off', 'monitor-screenshot', 'monitor-dashboard', 'monitor-multiple', 'laptop', 'desktop-tower', 'keyboard', 'mouse', 'camera', 'image', 'image-edit', 'palette', 'brush', 'draw', 'pencil', 'crop', 'scissors-cutting', 'content-copy', 'content-paste', 'content-cut', 'undo', 'redo', 'magnify', 'cog', 'cog-outline', 'tune', 'wrench', 'hammer-wrench', 'shield-lock', 'lock', 'lock-open', 'key', 'account', 'account-group', 'power', 'restart', 'sleep', 'weather-night', 'timer', 'timer-outline', 'clock', 'alarm', 'bell', 'bell-sleep', 'bell-off', 'wifi', 'bluetooth', 'usb', 'lan', 'download', 'upload', 'sync', 'refresh', 'chart-box-outline', 'chart-line', 'calculator', 'currency-usd', 'cart', 'shopping', 'home', 'home-assistant', 'lightbulb', 'lamp', 'desk-lamp', 'fan', 'air-conditioner', 'thermometer', 'water-boiler', 'fire', 'coffee', 'food', 'pizza', 'beer', 'car', 'airplane', 'map-marker', 'earth', 'check', 'close', 'plus', 'minus', 'arrow-right', 'arrow-left', 'arrow-up', 'arrow-down', 'open-in-new', 'link', 'apps', 'view-grid', 'view-dashboard', 'dots-horizontal', 'flash', 'speedometer', 'gauge', 'chip', 'memory', 'water-percent', 'battery', 'solar-power', 'lightning-bolt', 'star-outline', 'bookmark', 'tag', 'flag', 'pin', 'headphones-off', 'microsoft-xbox', 'record-rec', 'party-popper', 'briefcase', 'bullhorn', 'hand-clap', 'bell-ring', 'emoticon-lol', 'emoticon-sad', 'emoticon-neutral', 'star-face', 'close-octagon', 'music-box-multiple', 'drama-masks', 'account-tie', 'kubernetes', 'terraform', 'source-branch', 'source-commit']
 CLIMATE_MODES = [("off", "power", "Off"), ("cool", "snowflake", "Cool"), ("heat", "fire", "Heat"), ("dry", "water-percent", "Dry"), ("fan_only", "fan", "Fan"), ("auto", "thermostat-auto", "Auto")]
 PRESS_ACCENT = "0x8B5CF6"
 
@@ -555,11 +555,14 @@ def actions_for(spec, ent, hd_url=None) -> list:
        "light.turn_on"                              HA action on the tile's entity
        {action: x.y, data: {...}}                   HA action with explicit data
        {homedash_routine: leaving}                  POST to your homedash server (needs homedash.url + secret)
+       {pc_lock: true}                              lock this PC through the PC agent
        [ ...several of the above... ]"""
     if isinstance(spec, list):
         return [a for x in spec for a in actions_for(x, ent, hd_url)]
     if isinstance(spec, str):
         return [ha_action(spec, {"entity_id": ent})]
+    if isinstance(spec, dict) and spec.get("pc_lock"):         # lock this PC via the agent (POST /pc/lock)
+        return [{"lambda": 'deck_net_send(DECK_NET_VOL, 0, "/pc/lock", true);'}]
     if isinstance(spec, dict) and "homedash_routine" in spec:
         if not hd_url:
             sys.exit("A tile uses homedash_routine but deck.yaml has no homedash: {url: ...}")
@@ -591,6 +594,15 @@ def tap_actions(t, ent, dom, kind, n, hd_url) -> list | None:
                "input_button": "input_button.press", "cover": "cover.toggle",
                "media_player": "media_player.media_play_pause"}.get(dom, "homeassistant.toggle")
     return [ha_action(default, {"entity_id": ent})]
+
+
+def ip_u32(host: str) -> int:
+    """IPv4 "a.b.c.d" as lwIP stores it (network byte order in a little-endian uint32); 0 for a hostname."""
+    try:
+        import ipaddress
+        return int.from_bytes(ipaddress.IPv4Address(str(host)).packed, "little")
+    except ValueError:
+        return 0
 
 
 def ha_action(action: str, data: dict) -> dict:
@@ -755,6 +767,8 @@ def cmd_build(a):
     pc_dynamic = bool(PC_CFG.get("host")) and PC_CFG.get("dynamic", True) is not False
     # Music screen (3rd swipe screen): now playing on the PC (Windows media session via pc_agent) + playlist tiles
     music_on = pc_dynamic and bool(cfg.get("music"))
+    # JobMail (deck.yaml `jobmail: http://server`): the PC agent summarises it -> header chip with a badge + popup
+    jobmail_on = pc_dynamic and bool(cfg.get("jobmail"))
 
     # every deck.yaml page becomes a section on one of two swipeable screens:
     #   left = Home Assistant (all rooms, scrolls), right = PC (pages whose tiles are pc: shortcuts)
@@ -990,8 +1004,8 @@ def cmd_build(a):
         sections.append({"name": nav_name, "icon": nav_ic, "pc": p["pc"], "widgets": widgets})
 
     # ------------------------------------------------------------------ the two screens
-    def screen(secs, headers):
-        body = []
+    def screen(secs, headers, top=None):
+        body = list(top or [])
         for sec in secs:
             if headers:
                 body.append({"obj": {"width": Raw("100%"), "height": 40, "bg_opa": "TRANSP", "border_width": 0,
@@ -1009,12 +1023,37 @@ def cmd_build(a):
         if not body:
             body = [{"label": {"text": "No Home Assistant devices yet - run:  python deckgen.py import ...",
                                "text_font": "font_md", "text_color": Raw(C_MUTED)}}]
-        return [{"obj": {"align": "TOP_MID", "y": 96, "width": 1264, "height": 616, "bg_opa": "TRANSP",
+        return [{"obj": {"align": "TOP_MID", "y": 96, "width": 1264, "height": 704, "bg_opa": "TRANSP",
                          "border_width": 0, "radius": 0, "pad_left": 20, "pad_right": 20, "pad_top": 4,
-                         "pad_bottom": 28, "scrollbar_mode": "OFF", "scroll_dir": "VER",
+                         "pad_bottom": 20, "scrollbar_mode": "OFF", "scroll_dir": "VER",
                          "layout": {"type": "FLEX", "flex_flow": "COLUMN", "flex_align_main": "START",
                                     "flex_align_cross": "CENTER", "flex_align_track": "CENTER", "pad_row": 12},
                          "widgets": body}}]
+
+    mode_bar = []
+    if pc_dynamic:
+        icon_glyphs.update(glyph(g) for g in ("code-braces", "controller", "party-popper"))
+        def mode_btn(k, g, name):
+            return {"button": {
+                "id": f"md_{k}", "height": 50, "width": "SIZE_CONTENT", "radius": 25, "styles": "nav_style",
+                "pad_left": 22, "pad_right": 24, "pad_top": 0, "pad_bottom": 0,
+                "border_width": 1, "border_color": Raw("0xFFFFFF"), "border_opa": "12%",
+                "checked": {"bg_color": Raw(C_TEAL), "bg_opa": "COVER", "border_opa": "0%", "text_color": Raw("0x0B0D12")},
+                "layout": {"type": "FLEX", "flex_flow": "ROW", "flex_align_main": "CENTER", "flex_align_cross": "CENTER",
+                           "flex_align_track": "CENTER", "pad_column": 10},
+                "widgets": [{"label": {"text": glyph(g), "text_font": "icon_chip"}},
+                            {"label": {"id": f"md_{k}_lbl", "text": name, "text_font": "font_chip"}}],
+                "on_click": [{"lambda": "".join(f"lv_obj_set_state(id(md_{j}), LV_STATE_CHECKED, {str(j == k).lower()});" for j in range(3))
+                                        + f'\ndeck_set_text(id(md_why), "");\ndeck_net_send(DECK_NET_MODE, {k}, "/mode/{k}", true);'}]}}
+        mode_bar = [{"obj": {"width": 1224, "height": 56, "bg_opa": "TRANSP", "border_width": 0, "pad_all": 0, "pad_left": 0,
+                             "scrollable": False,
+                             "layout": {"type": "FLEX", "flex_flow": "ROW", "flex_align_main": "START", "flex_align_cross": "CENTER",
+                                        "flex_align_track": "CENTER", "pad_column": 10},
+                             "widgets": [mode_btn(0, "code-braces", "Work"), mode_btn(1, "controller", "Game"),
+                                         mode_btn(2, "party-popper", "Fun"),
+                                         {"label": {"id": "md_why", "text": "", "text_font": "font_sm", "text_color": Raw(C_MUTED),
+                                                    "pad_left": 10}}]}}]
+        text_chars.update("WorkGameFunauto: in front")
 
     ha_secs = [x for x in sections if not x["pc"]]
     pc_secs = [x for x in sections if x["pc"]]
@@ -1037,6 +1076,9 @@ def cmd_build(a):
                              "widgets": [{"label": {"id": f"pcs_{i}_icon", "text": "", "text_font": "icon_tile", "align": "CENTER"}}]}},
                     {"label": {"id": f"pcs_{i}_name", "text": "", "text_font": "font_md", "align": "CENTER", "y": 42,
                                "long_mode": "DOT", "width": Raw("100%"), "text_align": "CENTER"}},
+                    {"obj": {"id": f"pcs_{i}_dot", "hidden": True, "width": 8, "height": 8, "radius": 4, "align": "TOP_LEFT",
+                             "x": -4, "y": -4, "bg_color": Raw("0x7C5CFF"), "bg_opa": "COVER", "border_width": 0, "pad_all": 0,
+                             "clickable": False}},
                     {"obj": {"id": f"pcs_{i}_bar", "hidden": True, "width": 5, "height": 100, "radius": 3,
                              "bg_color": Raw("0x5EEAD4"), "bg_opa": "COVER", "border_width": 0, "pad_all": 0,
                              "clickable": False, "align": "LEFT_MID", "x": -20}},
@@ -1134,7 +1176,7 @@ def cmd_build(a):
                                           if music_on else [{"script.execute": {"id": "nav_select", "page": 0}}])}}],
             "tiles": [   # first tile listed = shown at boot
                 {"id": "scr_pc", "row": 0, "column": 1, "dir": "HOR" if music_on else "LEFT", "bg_opa": "TRANSP", "scrollbar_mode": "OFF",
-                 "widgets": screen(pc_secs, headers=len(pc_secs) > 1)},
+                 "widgets": screen(pc_secs, headers=len(pc_secs) > 1, top=mode_bar)},
                 {"id": "scr_ha", "row": 0, "column": 0, "dir": "RIGHT", "bg_opa": "TRANSP", "scrollbar_mode": "OFF",
                  "widgets": screen(ha_secs, headers=True)},
                 *music_tiles,
@@ -1143,6 +1185,8 @@ def cmd_build(a):
     nav_buttons = [("scr_ha", glyph("home"), "Home"), ("scr_pc", glyph("monitor"), "PC")] + \
                   ([("scr_music", glyph("music"), "Music")] if music_on else [])
     icon_glyphs.update(glyph(g) for g in ("home", "monitor"))
+    if jobmail_on:
+        icon_glyphs.update(glyph(g) for g in ("briefcase", "calendar-clock", "close"))
     start_ha = str(cfg.get("start_page", "")).lower() in ("home", "ha", "home assistant") or not pc_secs
 
     # ------------------------------------------------------------------ media page
@@ -1209,7 +1253,8 @@ def cmd_build(a):
              "on_value": [lbl_update("wx_icon", "return std::string(deck_weather_icon(x));"),
                           lbl_update("wx_cond_lbl", 'return x == "partlycloudy" ? std::string("Partly cloudy") : x == "clear-night" ? std::string("Clear") : deck_pretty(x);')]},
             {"platform": "homeassistant", "id": "wx_temp", "entity_id": weather, "attribute": "temperature",
-             "internal": True, "on_value": [lbl_update("wx_temp_lbl", "return deck_number(x, \"°\");")]},
+             "internal": True, "on_value": [lbl_update("wx_temp_lbl", "return deck_number(x, \"°\");"),
+                                            {"script.execute": "update_clock"}]},
         ]
 
     # ------------------------------------------------------------------ nav bar (floating glass pill)
@@ -1217,12 +1262,10 @@ def cmd_build(a):
     nav_widgets = []
     for k, (pid, ic, label) in enumerate(nav_buttons):
         nav_widgets.append({"button": {
-            "id": f"nav_{k}", "height": 58, "width": "SIZE_CONTENT", "min_width": 60, "styles": "nav_style",
-            "checked": {"bg_color": Raw("0xFFFFFF"), "bg_opa": "20%", "text_color": Raw(C_TEXT), "pad_left": 22, "pad_right": 22},
-            "layout": {"type": "FLEX", "flex_flow": "ROW", "flex_align_main": "CENTER", "flex_align_cross": "CENTER", "flex_align_track": "CENTER",
-                       "pad_column": 10},
-            "widgets": [{"label": {"text": ic, "text_font": "icon_nav"}},
-                        {"label": {"id": f"nav_{k}_lbl", "text": label, "text_font": "font_chip"}}],
+            "id": f"nav_{k}", "height": 52, "width": 52, "radius": 26, "styles": "nav_style", "pad_all": 0,
+            "bg_color": Raw("0xFFFFFF"), "bg_opa": "7%",
+            "checked": {"bg_color": Raw(C_TEAL), "bg_opa": "COVER", "text_color": Raw("0x0B0D12")},
+            "widgets": [{"label": {"text": ic, "text_font": "icon_chip", "align": "CENTER"}}],
             "on_click": [{"lvgl.tileview.select": {"id": "main_tv", "tile_id": pid, "animated": False}},
                          {"script.execute": {"id": "nav_select", "page": k}}],
         }})
@@ -1238,37 +1281,395 @@ def cmd_build(a):
             o["on_click"] = on_click
         return {"button" if clickable else "obj": o}
 
-    chips = []
+    chips, hidden_chips = [], []
     if weather:
-        chips.append(chip("wx_chip", [
+        hidden_chips.append(chip("wx_chip", [
             {"label": {"id": "wx_icon", "text": chr(0xF0599), "text_font": "icon_chip", "text_color": Raw("0xFCD34D")}},
             {"label": {"id": "wx_temp_lbl", "text": "--°", "text_font": "font_chip"}},
             {"label": {"id": "wx_cond_lbl", "text": "", "text_font": "font_chip", "text_color": Raw(C_MUTED)}}]))
-    chips.append(chip("scr_btn", [
+    hidden_chips.append(chip("scr_btn", [
         {"label": {"text": glyph("brightness-6"), "text_font": "icon_chip", "text_color": Raw("0xFDE68A")}},
         {"label": {"id": "scr_lbl", "text": "", "text_font": "font_chip"}}],
         clickable=True, on_click=[{"script.execute": "screen_panel_open"}]))
-    chips.append(chip("wifi_btn", [
+    pill = [
+        *([{"label": {"id": "iv_pill", "hidden": True, "text": "", "text_font": "font_chip", "text_color": Raw("0x5EEAD4"),
+                      "pad_right": 8}}] if jobmail_on else []),
         {"label": {"id": "wifi_icon", "text": glyph("wifi-off"), "text_font": "icon_chip", "text_color": Raw(C_BAD)}},
-        {"label": {"id": "net_lbl", "text": "Wi-Fi", "text_font": "font_chip", "hidden": True}}],
-        clickable=True, on_click=[{"script.execute": "wifi_setup_open"}]))
-    chips.append(chip("ha_chip", [
-        {"label": {"text": glyph("home-assistant"), "text_font": "icon_chip"}},
-        {"obj": {"id": "ha_dot", "width": 10, "height": 10, "radius": 5, "bg_color": Raw(C_BAD), "bg_opa": "COVER",
-                 "border_width": 0, "pad_all": 0, "clickable": False}},
-        {"label": {"text": "Home", "text_font": "font_chip"}}]))
+        {"label": {"id": "net_lbl", "text": "Wi-Fi", "text_font": "font_chip", "hidden": True}},
+        {"label": {"text": glyph("home-assistant"), "text_font": "icon_chip", "pad_left": 6}},
+        {"obj": {"id": "ha_dot", "width": 9, "height": 9, "radius": 5, "bg_color": Raw(C_BAD), "bg_opa": "COVER",
+                 "border_width": 0, "pad_all": 0, "clickable": False}}]
+    if jobmail_on:
+        pill += [
+            {"label": {"text": glyph("briefcase"), "text_font": "icon_chip", "text_color": Raw("0x60A5FA"), "pad_left": 6}},
+            {"obj": {"id": "jm_badge", "hidden": True, "height": 28, "width": "SIZE_CONTENT", "min_width": 28, "radius": 14,
+                     "bg_color": Raw(C_BAD), "bg_opa": "COVER", "border_width": 0, "pad_all": 0, "pad_left": 8, "pad_right": 8,
+                     "clickable": False, "scrollable": False,
+                     "widgets": [{"label": {"id": "jm_badge_lbl", "text": "0", "text_font": "font_xs", "align": "CENTER",
+                                            "text_color": Raw("0xFFFFFF")}}]}}]
     if pc_dynamic:
-        chips.append(chip("pc_chip", [
-            {"label": {"text": glyph("monitor"), "text_font": "icon_chip"}},
-            {"obj": {"id": "pc_dot", "width": 10, "height": 10, "radius": 5, "bg_color": Raw(C_MUTED), "bg_opa": "COVER",
-                     "border_width": 0, "pad_all": 0, "clickable": False}},
-            {"label": {"text": "PC", "text_font": "font_chip"}}]))
+        pill += [
+            {"label": {"text": glyph("monitor"), "text_font": "icon_chip", "pad_left": 6}},
+            {"obj": {"id": "pc_dot", "width": 9, "height": 9, "radius": 5, "bg_color": Raw(C_MUTED), "bg_opa": "COVER",
+                     "border_width": 0, "pad_all": 0, "clickable": False}}]
+    icon_glyphs.add(glyph("chevron-down"))
+    pill.append({"label": {"text": glyph("chevron-down"), "text_font": "icon_chip", "text_color": Raw(C_MUTED), "pad_left": 4}})
+    chips.append(chip("st_pill", pill, clickable=True, on_click=[{"script.execute": "shade_open"}]))
+    chips[-1]["button"]["pad_left"], chips[-1]["button"]["pad_right"] = 20, 16
+    chips += nav_widgets
 
     def glass_btn(bid, children, on_click, w, h, **extra):
         return {"button": {"id": bid, "width": w, "height": h, "styles": "glass_btn",
                            "layout": {"type": "FLEX", "flex_flow": "ROW", "flex_align_main": "CENTER",
                                       "flex_align_cross": "CENTER", "flex_align_track": "CENTER", "pad_column": 10},
                            "widgets": children, "on_click": on_click, **extra}}
+
+    def vol_popup():
+        """PC volume: big slider (follows your finger, sends at most every 250 ms), Mute, presets."""
+        drag = ("int v = (int) x;\n"
+                "lv_label_set_text(id(vol_value), str_sprintf(\"%d%%\", v).c_str());\n"
+                "static uint32_t last = 0;\n"
+                "if ((lv_obj_get_state(id(vol_slider)) & LV_STATE_PRESSED) && millis() - last >= 250) { last = millis(); id(vol_set)->execute(v); }")
+        def preset(v):
+            return glass_btn(f"vol_p{v}", [{"label": {"text": f"{v}%", "text_font": "font_chip"}}],
+                             [{"lambda": f'lv_slider_set_value(id(vol_slider), {v}, LV_ANIM_OFF);\n'
+                                         f'lv_label_set_text(id(vol_value), "{v}%");\n'
+                                         'lv_obj_set_state(id(vol_mute), LV_STATE_CHECKED, false);'},
+                              {"script.execute": {"id": "vol_set", "v": v}}], 140, 64)
+        return {"obj": {"id": "vol_panel", "hidden": True, "text_color": Raw(C_TEXT), "width": Raw("100%"), "height": Raw("100%"),
+                        "bg_color": Raw("0x050812"), "bg_opa": "55%", "border_width": 0, "radius": 0,
+                        "scrollbar_mode": "OFF", "scrollable": False,
+                        "on_click": [{"lvgl.widget.hide": "vol_panel"}],
+                        "widgets": [{"obj": {
+                            "align": "CENTER", "width": 880, "height": 340, "styles": "glass_card", "pad_all": 36,
+                            "scrollbar_mode": "OFF", "scrollable": False,
+                            "widgets": [
+                                {"obj": {"styles": "circle_chip", "bg_color": Raw("0xFDE68A"), "bg_opa": "COVER",
+                                         "text_color": Raw(C_ON_TEXT), "align": "TOP_LEFT", "clickable": False,
+                                         "widgets": [{"label": {"text": glyph("volume-high"), "text_font": "icon_tile", "align": "CENTER"}}]}},
+                                {"label": {"text": "PC volume", "text_font": "font_lg", "align": "TOP_LEFT", "x": 82, "y": 0}},
+                                {"label": {"text": "Windows master volume", "text_font": "font_sm", "text_color": Raw(C_MUTED),
+                                           "align": "TOP_LEFT", "x": 82, "y": 40}},
+                                {"label": {"id": "vol_value", "text": "--", "text_font": "font_xl", "align": "TOP_RIGHT", "y": -6}},
+                                {"slider": {"id": "vol_slider", "align": "TOP_MID", "y": 100, "width": Raw("100%"), "height": 72,
+                                            "min_value": 0, "max_value": 100, "value": 0, "radius": 36,
+                                            "bg_color": Raw("0xFFFFFF"), "bg_opa": "10%", "border_color": Raw("0xFFFFFF"),
+                                            "border_opa": "14%", "border_width": 2,
+                                            "indicator": {"bg_opa": "COVER", "radius": 36, "bg_color": Raw("0x5EEAD4")},
+                                            "knob": {"bg_opa": "TRANSP", "shadow_width": 0},
+                                            "on_value": [{"lambda": drag}],
+                                            "on_release": [{"script.execute": {"id": "vol_set", "v": Lambda("return (int) x;")}}]}},
+                                {"obj": {"align": "BOTTOM_LEFT", "width": Raw("100%"), "height": 64, "bg_opa": "TRANSP",
+                                         "border_width": 0, "pad_all": 0, "scrollable": False,
+                                         "layout": {"type": "FLEX", "flex_flow": "ROW", "flex_align_main": "SPACE_BETWEEN",
+                                                    "flex_align_cross": "CENTER", "flex_align_track": "CENTER"},
+                                         "widgets": [glass_btn("vol_mute", [{"label": {"text": glyph("volume-off"), "text_font": "icon_chip"}},
+                                                                           {"label": {"text": "Mute", "text_font": "font_chip"}}],
+                                                               [{"script.execute": "vol_mute_toggle"}], 196, 64,
+                                                               checked={"bg_color": Raw(C_BAD), "bg_opa": "COVER", "border_opa": "0%"})]
+                                                    + [preset(v) for v in (25, 50, 75, 100)]}},
+                            ]}}]}}
+
+    def pc_popup():
+        """PC connection: address, state, the reason it isn't connecting, Reconnect."""
+        return {"obj": {"id": "pc_panel", "hidden": True, "text_color": Raw(C_TEXT), "width": Raw("100%"), "height": Raw("100%"),
+                        "bg_color": Raw("0x050812"), "bg_opa": "55%", "border_width": 0, "radius": 0,
+                        "scrollbar_mode": "OFF", "scrollable": False,
+                        "on_click": [{"lvgl.widget.hide": "pc_panel"}],
+                        "widgets": [{"obj": {
+                            "align": "CENTER", "width": 860, "height": 430, "styles": "glass_card", "pad_all": 36,
+                            "scrollbar_mode": "OFF", "scrollable": False,
+                            "widgets": [
+                                {"obj": {"styles": "circle_chip", "bg_color": Raw("0x99F6E4"), "bg_opa": "COVER",
+                                         "text_color": Raw(C_ON_TEXT), "align": "TOP_LEFT", "clickable": False,
+                                         "widgets": [{"label": {"text": glyph("monitor"), "text_font": "icon_tile", "align": "CENTER"}}]}},
+                                {"label": {"text": "PC connection", "text_font": "font_lg", "align": "TOP_LEFT", "x": 82, "y": 0}},
+                                {"label": {"id": "pc_addr", "text": "", "text_font": "font_sm", "text_color": Raw(C_MUTED),
+                                           "align": "TOP_LEFT", "x": 82, "y": 40}},
+                                {"label": {"id": "pc_state", "text": "", "text_font": "font_lg", "align": "TOP_RIGHT", "y": 4}},
+                                {"label": {"id": "pc_why", "text": "", "text_font": "font_md", "align": "TOP_LEFT", "y": 104,
+                                           "width": Raw("100%"), "long_mode": "WRAP"}},
+                                {"obj": {"align": "BOTTOM_RIGHT", "width": "SIZE_CONTENT", "height": 64, "bg_opa": "TRANSP",
+                                         "border_width": 0, "pad_all": 0, "scrollable": False,
+                                         "layout": {"type": "FLEX", "flex_flow": "ROW", "flex_align_main": "END",
+                                                    "flex_align_cross": "CENTER", "flex_align_track": "CENTER", "pad_column": 14},
+                                         "widgets": [glass_btn("pc_close", [{"label": {"text": "Close", "text_font": "font_chip"}}],
+                                                               [{"lvgl.widget.hide": "pc_panel"}], 160, 64),
+                                                     glass_btn("pc_reconn", [{"label": {"text": glyph("refresh"), "text_font": "icon_chip"}},
+                                                                             {"label": {"text": "Reconnect", "text_font": "font_chip"}}],
+                                                               [{"script.execute": "pc_reconnect"}], 240, 64,
+                                                               bg_color=Raw(C_TEAL), bg_opa="COVER", text_color=Raw("0x06201C"))]}},
+                            ]}}]}}
+
+    JM_ROWS = 6
+
+    def jm_popup():
+        """JobMail: next interview, the 6 latest updates (dot = new), sync time + totals."""
+        def row(k):
+            return {"obj": {"id": f"jm_r{k}", "hidden": True, "text_color": Raw(C_TEXT), "x": 0, "y": 168 + k * 62, "width": Raw("100%"), "height": 62,
+                            "bg_opa": "TRANSP", "border_width": 0, "pad_all": 0, "scrollable": False, "clickable": False,
+                            "widgets": [
+                                {"obj": {"id": f"jm_r{k}_dot", "x": 0, "align": "LEFT_MID", "width": 10, "height": 10, "radius": 5,
+                                         "bg_color": Raw("0x60A5FA"), "bg_opa": "COVER", "border_width": 0, "pad_all": 0,
+                                         "clickable": False}},
+                                {"label": {"id": f"jm_r{k}_co", "text": "", "text_font": "font_md", "text_color": Raw(C_TEXT), "align": "LEFT_MID", "x": 24,
+                                           "width": 210, "long_mode": "DOT"}},
+                                {"label": {"id": f"jm_r{k}_ro", "text": "", "text_font": "font_sm", "text_color": Raw(C_MUTED),
+                                           "align": "LEFT_MID", "x": 248, "width": 470, "long_mode": "DOT"}},
+                                {"obj": {"id": f"jm_r{k}_cat", "align": "LEFT_MID", "x": 734, "width": 116, "height": 32, "radius": 16,
+                                         "bg_color": Raw("0x34D399"), "bg_opa": "COVER", "border_width": 0, "pad_all": 0,
+                                         "clickable": False, "scrollable": False,
+                                         "widgets": [{"label": {"id": f"jm_r{k}_cl", "text": "", "text_font": "font_xs",
+                                                                "align": "CENTER", "text_color": Raw("0x06281E")}}]}},
+                                {"label": {"id": f"jm_r{k}_ag", "text": "", "text_font": "font_sm", "text_color": Raw(C_MUTED),
+                                           "align": "RIGHT_MID", "x": 0, "width": 70, "text_align": "RIGHT"}},
+                            ]}}
+        return {"obj": {"id": "jm_panel", "hidden": True, "text_color": Raw(C_TEXT), "width": Raw("100%"), "height": Raw("100%"),
+                        "bg_color": Raw("0x050812"), "bg_opa": "55%", "border_width": 0, "radius": 0,
+                        "scrollbar_mode": "OFF", "scrollable": False,
+                        "on_click": [{"lvgl.widget.hide": "jm_panel"}],
+                        "widgets": [{"obj": {
+                            "align": "CENTER", "width": 1000, "height": 640, "styles": "glass_card", "pad_all": 32, "pad_left": 36,
+                            "pad_right": 36, "scrollbar_mode": "OFF", "scrollable": False,
+                            "widgets": [
+                                {"obj": {"styles": "circle_chip", "align": "TOP_LEFT", "clickable": False, "text_color": Raw("0x60A5FA"),
+                                         "widgets": [{"label": {"text": glyph("briefcase"), "text_font": "icon_tile", "align": "CENTER"}}]}},
+                                {"label": {"text": "Job updates", "text_font": "font_lg", "align": "TOP_LEFT", "x": 82, "y": 0}},
+                                {"label": {"id": "jm_sub", "text": "Waiting for the PC agent...", "text_font": "font_sm",
+                                           "text_color": Raw(C_MUTED), "align": "TOP_LEFT", "x": 82, "y": 40, "width": 720,
+                                           "long_mode": "DOT"}},
+                                glass_btn("jm_close", [{"label": {"text": glyph("close"), "text_font": "icon_chip"}}],
+                                          [{"lvgl.widget.hide": "jm_panel"}], 56, 56, radius=28, align="TOP_RIGHT"),
+                                glass_btn("jm_refresh", [{"label": {"text": glyph("refresh"), "text_font": "icon_chip"}}],
+                                          [{"lambda": 'deck_set_text(id(jm_sub), "Checking for new mail...");\n'
+                                                      'deck_net_send(DECK_NET_VOL, 0, "/jobs/refresh", true);'}],
+                                          56, 56, radius=28, align="TOP_RIGHT", x=-70),
+                                {"obj": {"id": "jm_iv", "hidden": True, "text_color": Raw(C_TEXT), "y": 86, "width": Raw("100%"), "height": 62, "radius": 18,
+                                         "bg_color": Raw(C_TEAL), "bg_opa": "18%", "border_width": 0, "pad_left": 20, "pad_right": 20,
+                                         "pad_top": 0, "pad_bottom": 0, "clickable": False, "scrollable": False,
+                                         "layout": {"type": "FLEX", "flex_flow": "ROW", "flex_align_main": "START",
+                                                    "flex_align_cross": "CENTER", "flex_align_track": "CENTER", "pad_column": 14},
+                                         "widgets": [{"label": {"text": glyph("calendar-clock"), "text_font": "icon_chip",
+                                                                "text_color": Raw("0x5EEAD4")}},
+                                                     {"label": {"text": "Next interview", "text_font": "font_md"}},
+                                                     {"label": {"id": "jm_iv_lbl", "text": "", "text_font": "font_lg"}}]}},
+                                *[row(k) for k in range(JM_ROWS)],
+                                {"label": {"id": "jm_empty", "hidden": True, "text": "No job updates yet", "text_font": "font_md",
+                                           "text_color": Raw(C_MUTED), "align": "CENTER"}},
+                                {"label": {"id": "jm_foot", "text": "", "text_font": "font_sm", "text_color": Raw(C_MUTED),
+                                           "align": "BOTTOM_LEFT"}},
+                                {"label": {"id": "jm_tot", "text": "", "text_font": "font_sm", "align": "BOTTOM_RIGHT"}},
+                            ]}}]}}
+
+    def shade():
+        """Pull-down status: compact cards (icon left, title / value / detail). Tap outside or swipe up to close."""
+        W, H = 394, 96
+        icon_glyphs.update(glyph(g) for g in ("weather-partly-cloudy", "wifi", "home-assistant", "monitor", "briefcase", "brightness-6"))
+        def card(cid, ic, col, title, on_click=None):
+            o = {"id": cid, "width": W, "height": H, "styles": "glass_btn", "radius": 20, "pad_all": 0,
+                 "scrollable": False, "border_width": 0,
+                 "widgets": [
+                     {"label": {"text": glyph(ic), "text_font": "icon_md", "text_color": Raw(col), "align": "LEFT_MID", "x": 22}},
+                     {"label": {"text": title, "text_font": "font_xs", "text_color": Raw(C_MUTED), "align": "LEFT_MID", "x": 84, "y": -26}},
+                     {"label": {"id": f"{cid}_v", "text": "--", "text_font": "font_md", "align": "LEFT_MID", "x": 84, "y": -1,
+                                "width": W - 100, "long_mode": "DOT"}},
+                     {"label": {"id": f"{cid}_s", "text": "", "text_font": "font_xs", "text_color": Raw(C_MUTED), "align": "LEFT_MID",
+                                "x": 84, "y": 25, "width": W - 100, "long_mode": "DOT"}}]}
+            if on_click:
+                o["on_click"] = [{"lvgl.widget.hide": "shade"}] + on_click
+                return {"button": o}
+            o["clickable"] = False
+            return {"obj": o}
+        cards = []
+        if weather:
+            cards.append(card("sh_wx", "weather-partly-cloudy", "0xFBBF24", "Weather"))
+        cards.append(card("sh_wifi", "wifi", "0x34D399", "Wi-Fi", [{"script.execute": "wifi_setup_open"}]))
+        cards.append(card("sh_ha", "home-assistant", "0x34D399", "Home Assistant"))
+        if pc_dynamic:
+            cards.append(card("sh_pc", "monitor", "0x34D399", "PC agent", [{"script.execute": "pc_panel_open"}]))
+        if jobmail_on:
+            cards.append(card("sh_jm", "briefcase", "0x60A5FA", "Job updates", [{"script.execute": "jm_open"}]))
+        cards.append(card("sh_scr", "brightness-6", "0xFDE68A", "Screen", [{"script.execute": "screen_panel_open"}]))
+        rows = (len(cards) + 2) // 3
+        h = 32 + 46 + rows * H + (rows - 1) * 14 + 40
+        return {"obj": {"id": "shade", "hidden": True, "text_color": Raw(C_TEXT), "width": Raw("100%"), "height": Raw("100%"),
+                        "bg_color": Raw("0x000000"), "bg_opa": "55%", "border_width": 0, "radius": 0,
+                        "scrollbar_mode": "OFF", "scrollable": False,
+                        "on_click": [{"lvgl.widget.hide": "shade"}],
+                        "widgets": [{"obj": {
+                            "id": "shade_card", "align": "TOP_MID", "y": -32, "width": 1280, "height": h + 32, "styles": "glass_card",
+                            "radius": 32, "pad_left": 32, "pad_right": 32, "pad_top": 32 + 24, "pad_bottom": 0,
+                            "scrollbar_mode": "OFF", "scrollable": False,
+                            "widgets": [
+                                {"label": {"text": "Status", "text_font": "font_lg", "align": "TOP_LEFT"}},
+                                {"obj": {"y": 50, "width": Raw("100%"), "height": rows * H + (rows - 1) * 14, "bg_opa": "TRANSP",
+                                         "border_width": 0, "pad_all": 0, "scrollable": False, "clickable": False,
+                                         "layout": {"type": "FLEX", "flex_flow": "ROW_WRAP", "flex_align_main": "START",
+                                                    "flex_align_cross": "START", "pad_row": 14, "pad_column": 15},
+                                         "widgets": cards}},
+                                {"obj": {"align": "BOTTOM_MID", "y": -14, "width": 72, "height": 6, "radius": 3, "bg_color": Raw("0xFFFFFF"),
+                                         "bg_opa": "20%", "border_width": 0, "pad_all": 0, "clickable": False}},
+                            ]}}]}}
+
+    iv_cfg = cfg.get("interview") or {}
+    iv_lights = [e for e in (iv_cfg.get("lights") or []) if isinstance(e, str) and "." in e]
+    icon_glyphs.update(glyph(g) for g in ("account-tie", "check-circle", "emoticon-sad", "emoticon-neutral", "emoticon-excited",
+                                         "microphone", "microphone-off", "music-box-multiple", "stop", "close", "headset", "headphones"))
+    text_chars.update("ON AIRMute micUnmute micInterview:Get readyLaterHow did the interview go?SoundboardPlays on the PCStop"
+                      "Pause the music on the PCOpen the Meet linkDesk lights onOn Air turns on when the call startsSkip")
+
+    def overlay(oid, w, h, widgets, close=None):
+        return {"obj": {"id": oid, "hidden": True, "text_color": Raw(C_TEXT), "width": Raw("100%"), "height": Raw("100%"),
+                        "bg_color": Raw("0x050812"), "bg_opa": "55%", "border_width": 0, "radius": 0,
+                        "scrollbar_mode": "OFF", "scrollable": False,
+                        "on_click": close or [{"lvgl.widget.hide": oid}],
+                        "widgets": [{"obj": {"align": "CENTER", "width": w, "height": h, "styles": "glass_card", "pad_all": 32,
+                                             "scrollbar_mode": "OFF", "scrollable": False, "widgets": widgets}}]}}
+
+    def head_chip(g, col):
+        return {"obj": {"styles": "circle_chip", "align": "TOP_LEFT", "clickable": False, "text_color": Raw(col),
+                        "widgets": [{"label": {"text": glyph(g), "text_font": "icon_tile", "align": "CENTER"}}]}}
+
+    def sb_popup():
+        def btn(k):
+            return {"button": {"id": f"sb_{k}", "hidden": True, "width": 221, "height": 124, "styles": "glass_btn", "radius": 20,
+                               "pad_all": 0, "scrollable": False,
+                               "widgets": [{"label": {"id": f"sb_{k}_ic", "text": "", "text_font": "icon_md", "align": "CENTER", "y": -18}},
+                                           {"label": {"id": f"sb_{k}_n", "text": "", "text_font": "font_sm", "align": "CENTER", "y": 32,
+                                                      "width": 200, "long_mode": "DOT", "text_align": "CENTER"}}],
+                               "on_click": [{"lambda": f'deck_net_send(DECK_NET_VOL, 0, "/sound/{k}", true);'}]}}
+        def vol_row(sid, g, title, route, start, y):
+            drag = ("int v = (int) x;\n"
+                    f"lv_label_set_text(id({sid}_val), str_sprintf(\"%d%%\", v).c_str());\n"
+                    "static uint32_t last = 0;\n"
+                    f"if ((lv_obj_get_state(id({sid})) & LV_STATE_PRESSED) && millis() - last >= 300) {{\n"
+                    f"  last = millis(); deck_net_send(DECK_NET_VOL, 0, str_sprintf(\"/sound/{route}/%d\", v), true);\n"
+                    "}")
+            return {"obj": {"align": "BOTTOM_LEFT", "y": y, "width": Raw("100%"), "height": 52, "bg_opa": "TRANSP", "border_width": 0,
+                            "pad_all": 0, "scrollable": False, "clickable": False, "text_color": Raw(C_TEXT),
+                            "widgets": [
+                                {"label": {"text": glyph(g), "text_font": "icon_chip", "align": "LEFT_MID"}},
+                                {"label": {"text": title, "text_font": "font_md", "align": "LEFT_MID", "x": 44}},
+                                {"slider": {"id": sid, "align": "LEFT_MID", "x": 250, "width": 560, "height": 40,
+                                            "min_value": 5, "max_value": 100, "value": start, "radius": 20,
+                                            "bg_color": Raw("0xFFFFFF"), "bg_opa": "10%", "border_width": 0,
+                                            "indicator": {"bg_opa": "COVER", "radius": 20, "bg_color": Raw("0x5EEAD4")},
+                                            "knob": {"bg_opa": "TRANSP", "shadow_width": 0},
+                                            "on_value": [{"lambda": drag}],
+                                            "on_release": [{"lambda": f'deck_net_send(DECK_NET_VOL, 0, str_sprintf("/sound/{route}/%d", (int) x), true);'}]}},
+                                {"label": {"id": f"{sid}_val", "text": f"{start}%", "text_font": "font_lg", "align": "RIGHT_MID"}}]}}
+        gain_rows = [vol_row("sb_local", "headphones", "My volume", "local", 35, -64),
+                     vol_row("sb_gain", "headset", "Discord volume", "gain", 35, 0)]
+        return overlay("sb_panel", 1000, 724, [*gain_rows,
+            head_chip("music-box-multiple", "0xF59E0B"),
+            {"label": {"text": "Soundboard", "text_font": "font_lg", "align": "TOP_LEFT", "x": 82, "y": 0}},
+            {"label": {"id": "sb_sub", "text": "Plays on the PC", "text_font": "font_sm", "text_color": Raw(C_MUTED), "align": "TOP_LEFT",
+                       "x": 82, "y": 40, "width": 420, "long_mode": "DOT"}},
+            glass_btn("sb_route", [{"label": {"text": glyph("headset"), "text_font": "icon_chip"}},
+                                   {"label": {"text": "To Discord", "text_font": "font_chip"}}],
+                      [{"lambda": 'bool on = !lv_obj_has_state(id(sb_route), LV_STATE_CHECKED);\n'
+                                  'lv_obj_set_state(id(sb_route), LV_STATE_CHECKED, on);\n'
+                                  'deck_net_send(DECK_NET_VOL, 0, on ? "/sound/route/1" : "/sound/route/0", true);'}],
+                      210, 56, radius=28, align="TOP_RIGHT", x=-224,
+                      checked={"bg_color": Raw(C_TEAL), "bg_opa": "COVER", "text_color": Raw("0x06201C"), "border_opa": "0%"}),
+            glass_btn("sb_stop", [{"label": {"text": glyph("stop"), "text_font": "icon_chip"}},
+                                  {"label": {"text": "Stop", "text_font": "font_chip"}}],
+                      [{"lambda": 'deck_net_send(DECK_NET_VOL, 0, "/sound/stop", true);'}], 140, 56, radius=28, align="TOP_RIGHT", x=-70),
+            glass_btn("sb_close", [{"label": {"text": glyph("close"), "text_font": "icon_chip"}}],
+                      [{"lvgl.widget.hide": "sb_panel"}], 56, 56, radius=28, align="TOP_RIGHT"),
+            {"obj": {"y": 92, "width": Raw("100%"), "height": 3 * 124 + 2 * 14, "bg_opa": "TRANSP", "border_width": 0, "pad_all": 0,
+                     "scrollable": False, "clickable": False,
+                     "layout": {"type": "FLEX", "flex_flow": "ROW_WRAP", "flex_align_main": "START", "flex_align_cross": "START",
+                                "pad_row": 14, "pad_column": 14},
+                     "widgets": [btn(k) for k in range(12)]}}])
+
+    def ivp_popup():
+        def line(lid, text):
+            return {"obj": {"width": Raw("100%"), "height": 40, "bg_opa": "TRANSP", "border_width": 0, "pad_all": 0, "scrollable": False,
+                            "clickable": False, "text_color": Raw(C_TEXT),
+                            "layout": {"type": "FLEX", "flex_flow": "ROW", "flex_align_main": "START", "flex_align_cross": "CENTER",
+                                       "flex_align_track": "CENTER", "pad_column": 14},
+                            "widgets": [{"label": {"text": glyph("check-circle"), "text_font": "icon_chip", "text_color": Raw("0x5EEAD4")}},
+                                        {"label": {"id": lid, "text": text, "text_font": "font_md"}}]}}
+        ready = [{"lambda": 'deck_net_send(DECK_NET_VOL, 0, "/iv/ready", true);'}]
+        if iv_lights:
+            ready.append(ha_action("homeassistant.turn_on", {"entity_id": ", ".join(iv_lights)}))
+        ready.append({"lvgl.widget.hide": "ivp_panel"})
+        return overlay("ivp_panel", 900, 480, [
+            head_chip("account-tie", "0x5EEAD4"),
+            {"label": {"id": "ivp_title", "text": "Interview", "text_font": "font_lg", "align": "TOP_LEFT", "x": 82, "y": 0,
+                       "width": 560, "long_mode": "DOT"}},
+            {"label": {"id": "ivp_sub", "text": "", "text_font": "font_sm", "text_color": Raw(C_MUTED), "align": "TOP_LEFT", "x": 82, "y": 40,
+                       "width": 560, "long_mode": "DOT"}},
+            {"label": {"id": "ivp_left", "text": "", "text_font": "font_xl", "align": "TOP_RIGHT", "y": -6}},
+            {"obj": {"y": 104, "width": Raw("100%"), "height": 4 * 46, "bg_opa": "TRANSP", "border_width": 0, "pad_all": 0,
+                     "scrollable": False, "clickable": False,
+                     "layout": {"type": "FLEX", "flex_flow": "COLUMN", "flex_align_main": "START", "pad_row": 6},
+                     "widgets": [line("ivp_l1", "Pause the music on the PC"), line("ivp_l2", "Open the Meet link")]
+                                + ([line("ivp_l3", "Desk lights on")] if iv_lights else [])
+                                + [line("ivp_l4", "On Air turns on when the call starts")]}},
+            {"obj": {"align": "BOTTOM_RIGHT", "width": "SIZE_CONTENT", "height": 64, "bg_opa": "TRANSP", "border_width": 0, "pad_all": 0,
+                     "scrollable": False,
+                     "layout": {"type": "FLEX", "flex_flow": "ROW", "flex_align_main": "END", "flex_align_cross": "CENTER",
+                                "flex_align_track": "CENTER", "pad_column": 14},
+                     "widgets": [glass_btn("ivp_later", [{"label": {"text": "Later", "text_font": "font_chip"}}],
+                                           [{"lvgl.widget.hide": "ivp_panel"}], 150, 64),
+                                 glass_btn("ivp_go", [{"label": {"text": glyph("account-tie"), "text_font": "icon_chip"}},
+                                                      {"label": {"text": "Get ready", "text_font": "font_chip"}}],
+                                           ready, 230, 64, bg_color=Raw(C_TEAL), bg_opa="COVER", text_color=Raw("0x06201C"))]}}])
+
+    def ivr_popup():
+        rated = lambda n: [{"lambda": f'deck_net_send(DECK_NET_VOL, 0, "/iv/rate/{n}", true); id(iv_rated) = id(iv_t);'},
+                           {"lvgl.widget.hide": "ivr_panel"}]
+        face = lambda bid, g, col, n: {"button": {"id": bid, "width": 140, "height": 140, "radius": 70, "styles": "glass_btn", "pad_all": 0,
+                                                  "widgets": [{"label": {"text": glyph(g), "text_font": "icon_lg", "align": "CENTER",
+                                                                         "text_color": Raw(col)}}],
+                                                  "on_click": rated(n)}}
+        return overlay("ivr_panel", 760, 380, [
+            {"label": {"id": "ivr_title", "text": "How did the interview go?", "text_font": "font_lg", "align": "TOP_MID", "y": 4,
+                       "width": 680, "long_mode": "DOT", "text_align": "CENTER"}},
+            {"label": {"text": "Saved to interview_log.json on the PC", "text_font": "font_sm", "text_color": Raw(C_MUTED),
+                       "align": "TOP_MID", "y": 46}},
+            {"obj": {"align": "BOTTOM_MID", "y": -10, "width": "SIZE_CONTENT", "height": 140, "bg_opa": "TRANSP", "border_width": 0,
+                     "pad_all": 0, "scrollable": False,
+                     "layout": {"type": "FLEX", "flex_flow": "ROW", "flex_align_main": "CENTER", "flex_align_cross": "CENTER",
+                                "flex_align_track": "CENTER", "pad_column": 40},
+                     "widgets": [face("ivr_0", "emoticon-sad", "0xF87171", 0), face("ivr_1", "emoticon-neutral", "0xFBBF24", 1),
+                                 face("ivr_2", "emoticon-excited", "0x34D399", 2)]}}],
+            close=[{"lambda": "id(iv_rated) = id(iv_t);"}, {"lvgl.widget.hide": "ivr_panel"}])
+
+    def air_bar():
+        return {"obj": {"id": "air_bar", "hidden": True, "align": "TOP_MID", "width": 1280, "height": 96, "radius": 0, "border_width": 0,
+                        "bg_color": Raw("0xB91C1C"), "bg_opa": "COVER", "text_color": Raw("0xFFFFFF"), "pad_left": 32, "pad_right": 28,
+                        "scrollable": False, "scrollbar_mode": "OFF",
+                        "on_click": [{"lambda": "id(air_dismiss) = true;"}, {"lvgl.widget.hide": "air_bar"}],
+                        "widgets": [
+                            {"label": {"text": glyph("microphone"), "text_font": "icon_md", "align": "LEFT_MID"}},
+                            {"label": {"text": "ON AIR", "text_font": "font_lg", "align": "LEFT_MID", "x": 60, "text_letter_space": 4}},
+                            {"label": {"id": "air_app", "text": "", "text_font": "font_md", "align": "LEFT_MID", "x": 232,
+                                       "width": 640, "long_mode": "DOT"}},
+                            {"button": {"id": "air_mute", "align": "RIGHT_MID", "height": 56, "width": "SIZE_CONTENT", "radius": 28,
+                                        "bg_color": Raw("0x000000"), "bg_opa": "25%", "border_width": 0, "shadow_width": 0,
+                                        "pad_left": 22, "pad_right": 24, "text_color": Raw("0xFFFFFF"),
+                                        "layout": {"type": "FLEX", "flex_flow": "ROW", "flex_align_main": "CENTER",
+                                                   "flex_align_cross": "CENTER", "flex_align_track": "CENTER", "pad_column": 10},
+                                        "widgets": [{"label": {"text": glyph("microphone-off"), "text_font": "icon_chip"}},
+                                                    {"label": {"id": "air_mute_lbl", "text": "Mute mic", "text_font": "font_chip"}}],
+                                        "on_click": [{"lambda": 'deck_net_send(DECK_NET_VOL, 0, "/air/mute", true);'}]}},
+                        ]}}
+
+    def idle_clock():
+        return {"obj": {"id": "idle_clk", "hidden": True, "width": Raw("100%"), "height": Raw("100%"), "radius": 0, "border_width": 0,
+                        "bg_color": Raw("0x000000"), "bg_opa": "COVER", "text_color": Raw("0xE5E7EB"), "scrollable": False,
+                        "scrollbar_mode": "OFF", "clickable": True,
+                        "widgets": [
+                            {"label": {"id": "ic_time", "text": "--:--", "text_font": "font_huge", "align": "CENTER", "y": -80}},
+                            {"label": {"id": "ic_date", "text": "", "text_font": "font_lg", "text_color": Raw("0x8A93A6"),
+                                       "align": "CENTER", "y": 70}},
+                            {"label": {"id": "ic_info", "text": "", "text_font": "font_md", "text_color": Raw("0xC8CED8"),
+                                       "align": "CENTER", "y": 132, "width": 1180, "long_mode": "DOT", "text_align": "CENTER"}},
+                            {"label": {"id": "ic_hint", "text": "tap anywhere to wake", "text_font": "font_xs", "text_color": Raw("0x4B5563"),
+                                       "align": "BOTTOM_MID", "y": -26}}]}}
 
     presets = [glass_btn(f"dim_p{v}", [{"label": {"text": f"{v}%", "text_font": "font_chip"}}],
                          [ha_action("light.turn_on", {"entity_id": Lambda("return id(dim_entity);"), "brightness_pct": str(v)}),
@@ -1385,21 +1786,15 @@ def cmd_build(a):
                  "widgets": [
                      {"label": {"id": "clock_lbl", "text": "--:--", "text_font": "font_clock", "align": "LEFT_MID"}},
                      {"label": {"id": "greet_lbl", "text": "", "text_font": "font_greet", "align": "LEFT_MID",
-                                "x": 160, "y": -14}},
+                                "x": 196, "y": -14}},
                      {"label": {"id": "date_lbl", "text": "", "text_font": "font_sm", "text_color": Raw(C_MUTED),
-                                "align": "LEFT_MID", "x": 160, "y": 16}},
+                                "align": "LEFT_MID", "x": 196, "y": 16}},
                      {"obj": {"align": "RIGHT_MID", "width": "SIZE_CONTENT", "height": 56, "bg_opa": "TRANSP",
                               "border_width": 0, "pad_all": 0, "scrollable": False,
                               "layout": {"type": "FLEX", "flex_flow": "ROW", "flex_align_main": "END",
                                          "flex_align_cross": "CENTER", "flex_align_track": "CENTER", "pad_column": 12},
-                              "widgets": chips}},
+                              "widgets": [dict(c, **{k: {**v, "hidden": True} for k, v in c.items()}) for c in hidden_chips] + chips}},
                  ]}},
-        {"obj": {"id": "nav_bar", "align": "BOTTOM_MID", "y": -12, "width": "SIZE_CONTENT", "height": 76,
-                 "styles": "glass_panel", "radius": 40, "text_color": Raw(C_TEXT), "pad_left": 10, "pad_right": 10, "pad_top": 0, "pad_bottom": 0,
-                 "scrollable": False,
-                 "layout": {"type": "FLEX", "flex_flow": "ROW", "flex_align_main": "CENTER",
-                            "flex_align_cross": "CENTER", "flex_align_track": "CENTER", "pad_column": 6},
-                 "widgets": nav_widgets}},
         # brightness popup (long-press a light tile)
         {"obj": {"id": "dimmer", "hidden": True, "text_color": Raw(C_TEXT), "width": Raw("100%"), "height": Raw("100%"), "bg_color": Raw("0x050812"),
                  "bg_opa": "55%", "border_width": 0, "radius": 0, "scrollbar_mode": "OFF", "scrollable": False,
@@ -1441,12 +1836,17 @@ def cmd_build(a):
                      ]}}]}},
         *([timer_popup()] if timer_tile else []),
         *([climate_popup()] if climate_tiles else []),
+        *([vol_popup(), pc_popup()] if pc_dynamic else []),
+        *([jm_popup()] if jobmail_on else []),
+        shade(),
+        *([sb_popup()] if pc_dynamic else []),
+        *([ivp_popup(), ivr_popup()] if jobmail_on else []),
         # Screen panel: brightness + when to dim / turn off (saved across reboots)
         {"obj": {"id": "screen_panel", "hidden": True, "text_color": Raw(C_TEXT), "width": Raw("100%"), "height": Raw("100%"), "bg_color": Raw("0x050812"),
                  "bg_opa": "55%", "border_width": 0, "radius": 0, "scrollbar_mode": "OFF", "scrollable": False,
                  "on_click": [{"lvgl.widget.hide": "screen_panel"}],
                  "widgets": [{"obj": {
-                     "align": "CENTER", "width": 880, "height": 470, "styles": "glass_card", "pad_all": 36,
+                     "align": "CENTER", "width": 880, "height": 680, "styles": "glass_card", "pad_all": 36,
                      "scrollbar_mode": "OFF", "scrollable": False,
                      "widgets": [
                          {"obj": {"styles": "circle_chip", "bg_color": Raw("0xFDE68A"), "bg_opa": "COVER",
@@ -1491,6 +1891,30 @@ def cmd_build(a):
                                                         190, 58, checked={"bg_color": Raw(C_TEAL), "bg_opa": "COVER",
                                                                           "text_color": Raw("0x06201C"), "border_opa": "0%"})
                                               for v, t in [(0, 'Never'), (600, '10 min'), (1800, '30 min'), (3600, '1 hour')]],
+                                  }},
+                         {"label": {"text": "Clock screensaver after", "text_font": "font_sm", "text_color": Raw(C_MUTED),
+                                    "align": "TOP_LEFT", "y": 404}},
+                         {"obj": {"align": "TOP_LEFT", "y": 430, "width": Raw("100%"), "height": 58, "bg_opa": "TRANSP",
+                                  "border_width": 0, "pad_all": 0, "scrollable": False,
+                                  "layout": {"type": "FLEX", "flex_flow": "ROW", "flex_align_main": "START",
+                                             "flex_align_cross": "CENTER", "flex_align_track": "CENTER", "pad_column": 12},
+                                  "widgets": [glass_btn(f"clk_opt_{v}", [{"label": {"text": t, "text_font": "font_chip"}}],
+                                                        [{"lambda": f"id(clock_after) = {v};"}, {"script.execute": "screen_labels"}],
+                                                        190, 58, checked={"bg_color": Raw(C_TEAL), "bg_opa": "COVER",
+                                                                          "text_color": Raw("0x06201C"), "border_opa": "0%"})
+                                              for v, t in [(0, 'Never'), (60, '1 min'), (300, '5 min'), (900, '15 min')]],
+                                  }},
+                         {"label": {"text": "Wake the screensaver by", "text_font": "font_sm", "text_color": Raw(C_MUTED),
+                                    "align": "TOP_LEFT", "y": 508}},
+                         {"obj": {"align": "TOP_LEFT", "y": 534, "width": Raw("100%"), "height": 58, "bg_opa": "TRANSP",
+                                  "border_width": 0, "pad_all": 0, "scrollable": False,
+                                  "layout": {"type": "FLEX", "flex_flow": "ROW", "flex_align_main": "START",
+                                             "flex_align_cross": "CENTER", "flex_align_track": "CENTER", "pad_column": 12},
+                                  "widgets": [glass_btn(f"wake_opt_{v}", [{"label": {"text": t, "text_font": "font_chip"}}],
+                                                        [{"lambda": f"id(clock_wake) = {v};"}, {"script.execute": "screen_labels"}],
+                                                        190, 58, checked={"bg_color": Raw(C_TEAL), "bg_opa": "COVER",
+                                                                          "text_color": Raw("0x06201C"), "border_opa": "0%"})
+                                              for v, t in [(0, 'Tap'), (1, 'Double tap'), (2, 'Hold'), (3, 'Swipe up')]],
                                   }},
                      ]}}]}},
         # Wi-Fi setup (tap the Wi-Fi pill; opens by itself if there's no Wi-Fi at boot)
@@ -1590,11 +2014,27 @@ def cmd_build(a):
     hebrew = {chr(c) for c in range(0x05D0, 0x05EB)} | {"\u05BE", "\u05F3", "\u05F4", "\u00B0"}
     extra_glyphs = "".join(sorted((text_chars | hebrew) - latin - {" "}))
 
-    def tfont(fid, size, weight=400):
-        local = HERE / "fonts" / f"{font_family}_{ {400: '400Regular', 500: '500Medium', 600: '600SemiBold'}[weight]}.ttf"
-        src = f"fonts/{local.name}" if local.exists() else {"type": "gfonts", "family": font_family, "weight": weight}
-        return {"file": src, "id": fid, "size": size,
-                "bpp": 4, "glyphsets": ["GF_Latin_Core"], "glyphs": [extra_glyphs]}
+    he_fallback = font_family.lower() != "heebo"     # Heebo has Hebrew itself; other fonts borrow it from Heebo
+    he_fonts, mono_family = [], cfg.get("font_mono")
+
+    def fsrc(family, weight):
+        local = HERE / "fonts" / f"{family.replace(' ', '')}_{ {400: '400Regular', 500: '500Medium', 600: '600SemiBold'}[weight]}.ttf"
+        if not local.exists():
+            local = HERE / "fonts" / f"{family}_{ {400: '400Regular', 500: '500Medium', 600: '600SemiBold'}[weight]}.ttf"
+        return f"fonts/{local.name}" if local.exists() else {"type": "gfonts", "family": family, "weight": weight}
+
+    def tfont(fid, size, weight=400, family=None):
+        family = family or font_family
+        if not he_fallback and family == font_family:
+            return {"file": fsrc(family, weight), "id": fid, "size": size,
+                    "bpp": 4, "glyphsets": ["GF_Latin_Core"], "glyphs": [extra_glyphs]}
+        he_fonts.append((fid, f"{fid}_he"))
+        he = "".join(sorted(c for c in extra_glyphs if "\u0590" <= c <= "\u05FF"))
+        fonts_he.append({"file": fsrc("Heebo", weight), "id": f"{fid}_he", "size": size, "bpp": 4, "glyphs": [he]})
+        return {"file": fsrc(family, weight), "id": fid, "size": size, "bpp": 4, "glyphsets": ["GF_Latin_Core"],
+                **({"glyphs": [g]} if (g := "".join(c for c in extra_glyphs if not "\u0590" <= c <= "\u05FF")) else {})}
+
+    fonts_he = []
 
     def ifont(fid, size):
         src = "fonts/materialdesignicons-webfont.ttf" if (HERE / "fonts/materialdesignicons-webfont.ttf").exists() else MDI_TTF_URL
@@ -1602,9 +2042,11 @@ def cmd_build(a):
                 "glyphs": ["".join(sorted(icon_glyphs))]}
 
     fonts = [tfont("font_xs", 16), tfont("font_sm", 18), tfont("font_chip", 20, 500), tfont("font_greet", 22, 500),
-             tfont("font_md", 24, 500), tfont("font_lg", 30, 600), tfont("font_xl", 52, 600), tfont("font_clock", 56, 600),
+             tfont("font_md", 24, 500), tfont("font_lg", 30, 600), tfont("font_xl", 52, 600), tfont("font_clock", 56, 600, mono_family),
              ifont("icon_chip", 28), ifont("icon_nav", 30), ifont("icon_tile", 36), ifont("icon_md", 40),
              ifont("icon_lg", 72)] + ([tfont("font_title", 40, 600)] if music_on else []) +             ([ifont("icon_xl", 52)] if pc_dynamic else [])   # "Large" icons on PC tiles
+    fonts += fonts_he
+    fonts.append({"file": fsrc(mono_family or font_family, 600), "id": "font_huge", "size": 190, "bpp": 4, "glyphs": ["0123456789:"]})
     if pc_dynamic and (HERE / "fonts/SimpleIcons.ttf").exists():
         brand_glyphs = ["".join(sorted(chr(int(cp, 16)) for cp in BRAND_ICONS.values()))]
         # three sizes for the editor's Icons: Small / Medium / Large
@@ -1614,11 +2056,12 @@ def cmd_build(a):
     net = {"dispatch": ""}
 
     def pc_scripts():
-        base = f"http://{PC_CFG['host']}:{int(PC_CFG.get('port', 8765))}"
+        base = ""   # deck_net_send() prepends the PC address, which discovery can change at runtime
         arr = lambda suf: "{" + ", ".join(f"id(pcs_{i}{suf})" for i in range(PC_SLOTS)) + "}"
         decl = (f"lv_obj_t *btn[{PC_SLOTS}] = {arr('')}; lv_obj_t *chip[{PC_SLOTS}] = {arr('_chip')};\n"
                 f"lv_obj_t *ic[{PC_SLOTS}] = {arr('_icon')}; lv_obj_t *nm[{PC_SLOTS}] = {arr('_name')};\n"
-                f"lv_obj_t *sb[{PC_SLOTS}] = {arr('_sub')}; lv_obj_t *bar[{PC_SLOTS}] = {arr('_bar')};\n")
+                f"lv_obj_t *sb[{PC_SLOTS}] = {arr('_sub')}; lv_obj_t *bar[{PC_SLOTS}] = {arr('_bar')};\n"
+                f"lv_obj_t *dt[{PC_SLOTS}] = {arr('_dot')};\n")
         # Music screen: playlist tiles ("pl", sent with the layout) + now playing ("np", sent when it changes)
         mpl = lambda suf: "{" + ", ".join(f"id(mpl_{k}{suf})" for k in range(6)) + "}"
         brand_sw = ("      lv_obj_set_style_text_font(pi[i], (o[\"f\"] | 0) ? id(icon_brand) : id(icon_tile), 0);\n"
@@ -1674,10 +2117,13 @@ def cmd_build(a):
             "}\n") if music_on else ""
         # PC widgets: stats ("st") and now playing ("np") from the agent's /layout response; HA values come from
         # the 3s interval (the panel's own Home Assistant sensors)
+        # PC volume (popup slider + "Volume" tile) from `npw`: /layout replies and the agent's instant UDP push
+        vol_vals = (' {\n  int pv = npw["vol"] | -1, pm = npw["mu"] | -1;\n  if (pv >= 0 && millis() - id(pc_vol_t) > 2500) {\n   id(pc_vol) = pv; if (pm >= 0) id(pc_vmute) = pm;\n   if (!lv_obj_has_flag(id(vol_panel), LV_OBJ_FLAG_HIDDEN) && !(lv_obj_get_state(id(vol_slider)) & LV_STATE_PRESSED)) {\n    lv_slider_set_value(id(vol_slider), pv, LV_ANIM_OFF);\n    lv_label_set_text(id(vol_value), str_sprintf("%d%%", pv).c_str());\n    lv_obj_set_state(id(vol_mute), LV_STATE_CHECKED, id(pc_vmute));\n   }\n  }\n  if (id(pc_vol) >= 0) {\n   std::string vs = id(pc_vmute) ? std::string("muted") : str_sprintf("%d%%", id(pc_vol));\n   for (int i = 0; i < ' + str(PC_SLOTS) + '; i++) if (id(pc_vpop)[i] == 1) {   // "Volume 60%" in the name line (the sub line overlaps on short tiles)\n    deck_set_text(nm[i], id(pc_went)[i] + " " + vs);\n    deck_set_text(ic[i], id(pc_vmute) ? ' + cstr(glyph("volume-off")) + ' : ' + cstr(glyph("volume-high")) + ');\n   }\n  }\n }\n')
         widget_vals = (
             "{\n"
             " JsonObject st = doc[\"st\"].as<JsonObject>();\n"
             " JsonObject npw = doc[\"np\"].as<JsonObject>();\n"
+            + vol_vals +
             f" for (int i = 0; i < {PC_SLOTS}; i++) {{\n"
             "  int w = id(pc_wtype)[i]; if (w != 1 && w != 2) continue;\n"
             "  bool wide = id(pc_wspan)[i] == 2; int vw = id(pc_wvw)[i];\n"
@@ -1704,6 +2150,109 @@ def cmd_build(a):
             "  deck_set_text(sb[i], c);\n"
             " }\n"
             "}\n")
+        jm_vals = (
+            "{\n"
+            " JsonObject jm = doc[\"jm\"].as<JsonObject>();\n"
+            " if (!jm.isNull()) {\n"
+            "  int n = jm[\"n\"] | 0, t = jm[\"t\"] | 0;\n"
+            "  if (!lv_obj_has_flag(id(jm_panel), LV_OBJ_FLAG_HIDDEN)) n = 0;   // looking at it right now\n"
+            "  lv_obj_set_hidden(id(jm_badge), n <= 0);\n"
+            "  deck_set_text(id(jm_badge_lbl), n > 99 ? std::string(\"99+\") : str_sprintf(\"%d\", n));\n"
+            "  std::string e = jm[\"e\"] | \"\";\n"
+            "  int nn = jm[\"n\"] | 0;\n"
+            "  deck_set_text(id(jm_sub), !e.empty() ? e : nn > 0 ? str_sprintf(\"%d new since you last looked \\u00B7 %d tracked\", nn, t)\n"
+            "                                                    : str_sprintf(\"Nothing new \\u00B7 %d tracked\", t));\n"
+            "  std::string iv = jm[\"iv\"] | \"\";\n"
+            "  lv_obj_set_hidden(id(jm_iv), iv.empty());\n"
+            "  deck_set_text(id(jm_iv_lbl), deck_bidi(iv));\n"
+            "  int y0 = iv.empty() ? 92 : 168;\n"
+            "  JsonArray r = jm[\"r\"].as<JsonArray>();\n"
+            f"  lv_obj_t *row[{JM_ROWS}] = {{{', '.join(f'id(jm_r{k})' for k in range(JM_ROWS))}}};\n"
+            f"  lv_obj_t *dot[{JM_ROWS}] = {{{', '.join(f'id(jm_r{k}_dot)' for k in range(JM_ROWS))}}};\n"
+            f"  lv_obj_t *co[{JM_ROWS}] = {{{', '.join(f'id(jm_r{k}_co)' for k in range(JM_ROWS))}}};\n"
+            f"  lv_obj_t *ro[{JM_ROWS}] = {{{', '.join(f'id(jm_r{k}_ro)' for k in range(JM_ROWS))}}};\n"
+            f"  lv_obj_t *cat[{JM_ROWS}] = {{{', '.join(f'id(jm_r{k}_cat)' for k in range(JM_ROWS))}}};\n"
+            f"  lv_obj_t *cl[{JM_ROWS}] = {{{', '.join(f'id(jm_r{k}_cl)' for k in range(JM_ROWS))}}};\n"
+            f"  lv_obj_t *ag[{JM_ROWS}] = {{{', '.join(f'id(jm_r{k}_ag)' for k in range(JM_ROWS))}}};\n"
+            "  static const char *cn[3] = {\"Interview\", \"Applied\", \"Declined\"};\n"
+            "  static const uint32_t cb[3] = {0x34D399, 0xFBBF24, 0xF87171}, cf[3] = {0x06281E, 0x2A1E04, 0x2B0B0B};\n"
+            f"  for (int k = 0; k < {JM_ROWS}; k++) {{\n"
+            "    if (r.isNull() || k >= (int) r.size()) { lv_obj_set_hidden(row[k], true); continue; }\n"
+            "    JsonArray x = r[k].as<JsonArray>();\n"
+            "    int c = x[2] | 1; if (c < 0 || c > 2) c = 1;\n"
+            "    deck_set_text(co[k], deck_bidi(std::string(x[0] | \"\")));\n"
+            "    deck_set_text(ro[k], deck_bidi(std::string(x[1] | \"\")));\n"
+            "    deck_set_text(cl[k], cn[c]);\n"
+            "    lv_obj_set_style_bg_color(cat[k], lv_color_hex(cb[c]), 0);\n"
+            "    lv_obj_set_style_text_color(cl[k], lv_color_hex(cf[c]), 0);\n"
+            "    deck_set_text(ag[k], std::string(x[3] | \"\"));\n"
+            "    lv_obj_set_hidden(dot[k], !(x[4] | 0));\n"
+            "    lv_obj_set_y(row[k], y0 + k * 62);\n"
+            "    lv_obj_set_hidden(row[k], false);\n"
+            "  }\n"
+            "  lv_obj_set_hidden(id(jm_empty), !r.isNull() && r.size() > 0);\n"
+            "  deck_set_text(id(jm_foot), std::string(jm[\"sy\"] | \"\"));\n"
+            "  deck_set_text(id(jm_tot), std::string(jm[\"c\"] | \"\"));\n"
+            " }\n"
+            "}\n") if jobmail_on else ""
+        widget_vals += (
+            ("{ JsonObject jm2 = doc[\"jm\"].as<JsonObject>();\n"
+             "  if (!jm2.isNull()) { id(iv_t) = jm2[\"ivt\"] | 0; id(iv_c) = std::string(jm2[\"ivc\"] | \"\");\n"
+             "    id(iv_r) = std::string(jm2[\"ivr\"] | \"\"); id(iv_h) = std::string(jm2[\"ivh\"] | \"\"); id(iv_m) = (jm2[\"ivm\"] | 0) != 0; } }\n"
+             if jobmail_on else "") +
+            "{ JsonObject air = doc[\"air\"].as<JsonObject>();\n"
+            "  if (!air.isNull()) {\n"
+            "    bool on = (air[\"on\"] | 0) != 0;\n"
+            "    if (on && !id(air_on)) { id(air_dismiss) = false; lv_obj_set_hidden(id(idle_clk), true); }\n"
+            + ("    if (!on && id(air_on)) id(iv_after)->execute();   // a call just ended\n" if jobmail_on else "") +
+            "    id(air_on) = on;\n"
+            "    lv_obj_set_hidden(id(air_bar), !on || id(air_dismiss));\n"
+            "    if (on) deck_set_text(id(air_app), std::string(air[\"app\"] | \"\") + ((air[\"cam\"] | 0) ? \" \\u00B7 camera\" : \"\")\n"
+            "                                       + \" \\u00B7 since \" + std::string(air[\"t\"] | \"\"));\n"
+            "    int mm = air[\"mm\"] | -1; if (mm >= 0) deck_set_text(id(air_mute_lbl), mm ? \"Unmute mic\" : \"Mute mic\");\n"
+            "  }\n"
+            "}\n"
+            "{ JsonObject sbr = doc[\"sbr\"].as<JsonObject>();\n"
+            "  if (!sbr.isNull()) {\n"
+            "    bool r = (sbr[\"r\"] | 0) != 0, c = (sbr[\"c\"] | 0) != 0;\n"
+            "    lv_obj_set_state(id(sb_route), LV_STATE_CHECKED, r);\n"
+            "    int l = sbr[\"l\"] | -1;\n"
+            "    if (l >= 0 && !(lv_obj_get_state(id(sb_local)) & LV_STATE_PRESSED)) {\n"
+            "      lv_slider_set_value(id(sb_local), l, LV_ANIM_OFF); deck_set_text(id(sb_local_val), str_sprintf(\"%d%%\", l));\n"
+            "    }\n"
+            "    int g = sbr[\"g\"] | -1;\n"
+            "    if (g >= 0 && !(lv_obj_get_state(id(sb_gain)) & LV_STATE_PRESSED)) {\n"
+            "      lv_slider_set_value(id(sb_gain), g, LV_ANIM_OFF); deck_set_text(id(sb_gain_val), str_sprintf(\"%d%%\", g));\n"
+            "    }\n"
+            "    deck_set_text(id(sb_sub), !r ? \"Plays on the PC\" : c ? \"Plays on the PC and in Discord\"\n"
+            "                                                     : \"Install VB-CABLE to play into Discord\");\n"
+            "  }\n"
+            "}\n"
+            "{ JsonArray sb = doc[\"sb\"].as<JsonArray>();\n"
+            "  if (!sb.isNull()) {\n"
+            "    lv_obj_t *sbb[12] = {" + ", ".join(f"id(sb_{k})" for k in range(12)) + "};\n"
+            "    lv_obj_t *sbi[12] = {" + ", ".join(f"id(sb_{k}_ic)" for k in range(12)) + "};\n"
+            "    lv_obj_t *sbn[12] = {" + ", ".join(f"id(sb_{k}_n)" for k in range(12)) + "};\n"
+            "    for (int k = 0; k < 12; k++) {\n"
+            "      if (k >= (int) sb.size()) { lv_obj_set_hidden(sbb[k], true); continue; }\n"
+            "      JsonObject o = sb[k].as<JsonObject>();\n"
+            "      deck_set_text(sbi[k], std::string(o[\"g\"] | \"\")); deck_set_text(sbn[k], std::string(o[\"n\"] | \"\"));\n"
+            "      { const char *c = o[\"k\"] | \"\"; if (c[0] == '#') lv_obj_set_style_text_color(sbi[k], deck_icon_color(c), 0); }\n"
+            "      lv_obj_set_hidden(sbb[k], false);\n"
+            "    }\n"
+            "  }\n"
+            "}\n") + jm_vals + (
+            "{ JsonObject md = doc[\"md\"].as<JsonObject>();\n"
+            "  if (!md.isNull()) {\n"
+            "    int a = md[\"a\"] | 0; JsonArray mn = md[\"n\"].as<JsonArray>();\n"
+            "    lv_obj_t *mb[3] = {id(md_0), id(md_1), id(md_2)}; lv_obj_t *ml[3] = {id(md_0_lbl), id(md_1_lbl), id(md_2_lbl)};\n"
+            "    for (int k = 0; k < 3; k++) {\n"
+            "      lv_obj_set_state(mb[k], LV_STATE_CHECKED, k == a);\n"
+            "      if (!mn.isNull() && k < (int) mn.size()) deck_set_text(ml[k], std::string(mn[k] | \"\"));\n"
+            "    }\n"
+            "    deck_set_text(id(md_why), std::string(md[\"w\"] | \"\"));\n"
+            "  }\n"
+            "}\n")
         apply_layout = decl + (
             "if (response->status_code != 200) { deck_where = \"\"; return; }   // 204 = unchanged\n"
             "deck_where = \"apply_layout\";\n"
@@ -1721,14 +2270,20 @@ def cmd_build(a):
             "  const char *bd = th[\"border\"] | \"\"; const char *cp = th[\"chip\"] | \"\";\n"
             "  if (bg[0] == '#') lv_obj_set_style_bg_color(id(page_main)->obj, hx(bg), 0);\n"
             "  if (tl[0] == '#') { for (lv_style_t *st : {id(glass_tile), id(glass_chip), id(glass_panel)}) lv_style_set_bg_color(st, hx(tl)); }\n"
-            "  if (bd[0] == '#') { for (lv_style_t *st : {id(glass_tile), id(glass_chip), id(glass_panel)}) lv_style_set_border_color(st, hx(bd)); }\n"
+            "  if (bd[0] == '#') { for (lv_style_t *st : {id(glass_chip), id(glass_panel)}) lv_style_set_border_color(st, hx(bd));\n"
+            "    // buttons: theme border pushed 30% towards the text colour so the outline stands out (editor: .slot)\n"
+            "    // \"tb\" = outline colour picked by hand in the editor, used as is\n"
+            "    const char *tb = th[\"tb\"] | \"\";\n"
+            "    lv_style_set_border_color(id(glass_tile), tb[0] == '#' ? hx(tb) : lv_color_mix(hx(th[\"text\"] | \"#F8FAFC\"), hx(bd), 77)); }\n"
             "  if (cp[0] == '#') lv_style_set_bg_color(id(circle_chip), hx(cp));\n"
             "  if (tl[0] == '#') lv_style_set_bg_color(id(glass_card), hx(tl));\n"
             "  if (bd[0] == '#') { lv_style_set_border_color(id(glass_card), hx(bd)); lv_style_set_border_opa(id(glass_card), LV_OPA_COVER); }\n"
             # text colours: light themes have dark text. Styles first, then every object's own colours (deck_set_ink)
             "  const char *tx = th[\"text\"] | \"#F8FAFC\"; const char *mu = th[\"muted\"] | \"#9AA3B2\";\n"
+            "  const char *ac = th[\"accent\"] | \"\";   // futuristic themes: their own accent instead of teal\n"
             "  DeckInk ink{hx(tx), hx(mu), bg[0] == '#' ? hx(bg) : lv_color_hex(0x080B18),\n"
-            "              strcmp(tx, \"#F8FAFC\") == 0 ? lv_color_hex(0xFFFFFF) : hx(tx)};\n"
+            "              strcmp(tx, \"#F8FAFC\") == 0 ? lv_color_hex(0xFFFFFF) : hx(tx),\n"
+            "              ac[0] == '#' ? hx(ac) : lv_color_hex(0x5EEAD4), ac[0] == '#' ? hx(ac) : lv_color_hex(0x2DD4BF)};\n"
             "  for (lv_style_t *st : {id(glass_tile), id(glass_panel), id(glass_chip), id(glass_btn), id(glass_card), id(circle_chip), id(round_btn)})\n"
             "    lv_style_set_text_color(st, ink.text);\n"
             "  lv_style_set_text_color(id(nav_style), ink.muted); lv_style_set_text_color(id(badge_style), ink.muted);\n"
@@ -1743,7 +2298,7 @@ def cmd_build(a):
             "if (cols < 2 || cols > 8) cols = 6;\n"
             "if (rows < 1 || rows > 4) rows = 3;\n"
             "if (isz < 0 || isz > 2) isz = 1;\n"
-            "int gw = (1224 - (cols - 1) * 18) / cols, gh = (584 - (rows - 1) * 18) / rows;\n"
+            "int gw = (1224 - (cols - 1) * 18) / cols, gh = (600 - (rows - 1) * 18) / rows;\n"
             "static const int CHIP[3] = {60, 76, 100};\n"
             "bool small_name = gh < 150 || gw < 170;   // short or narrow tiles: smaller name text\n"
             "int name_h = small_name ? 24 : 30;\n"
@@ -1771,6 +2326,8 @@ def cmd_build(a):
             "    c0 += sp; if (c0 >= cols) { c0 = 0; r0++; }\n"
             "  }\n"
             "  id(pc_wtype)[i] = vis ? w : 0;\n"
+            "  id(pc_vpop)[i] = vis && w == 0 ? ((int) (o[\"vp\"] | 0) ? 1 : (int) (o[\"sbp\"] | 0) ? 2 : 0) : 0;\n"
+            "  if (id(pc_vpop)[i] == 1) id(pc_went)[i] = std::string(o[\"n\"] | \"Volume\");   // its name, for \"Volume 60%\"\n"
             "  if (!vis) { lv_obj_set_hidden(btn[i], true); continue; }\n"
             "  int W = sp == 2 ? 2 * gw + 18 : gw;\n"
             "  bool brand = (o[\"f\"] | 0) != 0;\n"
@@ -1778,7 +2335,9 @@ def cmd_build(a):
             "  id(pc_wspan)[i] = sp;\n"
             "  id(pc_sub)[i] = std::string(o[\"s\"] | \"\");\n"
             "  lv_label_set_text(ic[i], o[\"g\"] | \"\");\n"
-            "  { const char *k = o[\"k\"] | \"\"; if (k[0] == '#') lv_obj_set_style_text_color(ic[i], deck_icon_color(k), 0); }\n"
+            "  { const char *k = o[\"k\"] | \"\"; if (k[0] == '#') { lv_obj_set_style_text_color(ic[i], deck_icon_color(k), 0);\n"
+            "      lv_obj_set_style_bg_color(dt[i], deck_icon_color(k), 0); } }\n"
+            "  lv_obj_set_hidden(dt[i], w != 0);\n"
             "  lv_obj_set_state(btn[i], LV_STATE_CHECKED, false); lv_obj_set_state(chip[i], LV_STATE_CHECKED, false);\n"
             "  lv_obj_set_state(sb[i], LV_STATE_CHECKED, false);\n"
             "  if (w == 0) {   // button: icon chip + name, centred\n"
@@ -1855,12 +2414,29 @@ def cmd_build(a):
         def sub(code):
             return "[&]() {\n" + code.replace("response->status_code", "status") + "\n}();\n"
         net["dispatch"] = (
+            "{ uint32_t fip; int fport;   // the PC announced a new address (signed with pc_token)\n"
+            "  if (deck_net_take_found(id(pc_ip), id(pc_port), fip, fport)) {\n"
+            "    ESP_LOGW(\"deck_net\", \"PC agent found at %s:%d\", deck_net_ip_str(fip).c_str(), fport);\n"
+            "    id(pc_ip) = fip; id(pc_port) = fport; deck_net_set_host(deck_net_ip_str(fip), fport);\n"
+            "    id(pc_fail) = 0; deck_net_reconnect(); id(pc_trying) = true; id(pc_fetch)->execute(); id(pc_conn_show)->execute();\n"
+            "  } }\n"
+            "int vp = deck_net_vol_pkt.exchange(-1);   // volume changed on the PC (pushed over UDP)\n"
+            "if (vp >= 0) " + sub("JsonDocument doc; doc[\"np\"][\"vol\"] = vp & 0xFF; doc[\"np\"][\"mu\"] = vp >> 8;\n"
+                                  "JsonObject npw = doc[\"np\"].as<JsonObject>();\n" + decl + vol_vals
+                                  + ("if (!(lv_obj_get_state(id(mu_vol)) & LV_STATE_PRESSED)) "
+                                     "lv_slider_set_value(id(mu_vol), vp & 0xFF, LV_ANIM_OFF);\n" if music_on else "")) +
             "for (int k = 0; k < 4; k++) {\n"
             " DeckNetResp *r = deck_net_poll();\n"
             " if (r == nullptr) break;\n"
             " int status = r->status; std::string &body = r->body;\n"
             " if (r->kind == DECK_NET_LAYOUT || r->kind == DECK_NET_RUN) {   // PC chip: can we reach the agent?\n"
             f"  lv_obj_set_style_bg_color(id(pc_dot), lv_color_hex(status >= 200 && status < 300 ? {C_OK} : {C_BAD}), 0);\n"
+            "  if (status >= 200 && status < 300) { id(pc_ok_ms) = millis(); id(pc_err) = \"\"; }\n"
+            "  else if (status == 401) id(pc_err) = \"The agent rejected the panel's token: pc_token in secrets.yaml is not the one the agent uses. Rebuild and flash after changing it.\";\n"
+            "  else if (status < 0) id(pc_err) = r->err;\n"
+            "  else id(pc_err) = str_sprintf(\"The agent answered with HTTP %d.\", status);\n"
+            "  if (r->kind == DECK_NET_LAYOUT) id(pc_trying) = false;\n"
+            "  id(pc_conn_show)->execute();\n"
             " }\n"
             " if (r->kind == DECK_NET_LAYOUT) {\n"
             "  if (status < 0) id(pc_fail) = 5;   // PC offline: retry in ~20 s\n"
@@ -1869,6 +2445,10 @@ def cmd_build(a):
             "  id(pc_slot) = r->slot;\n"
             "  if (status < 0) " + sub(decl + 'lv_label_set_text(sb[id(pc_slot)], "PC offline");') +
             "  else " + sub(run_result) +
+            " } else if (r->kind == DECK_NET_MODE) {\n"
+            "  if (status == 200) { id(pc_fail) = 0; id(pc_fetch)->execute(); }\n"
+            " } else if (r->kind == DECK_NET_VOL) {\n"
+            "  if (status == 200) " + sub("JsonDocument doc = json::parse_json(body);\n" + decl + widget_vals) +
             " }" + (" else if (r->kind == DECK_NET_MUSIC) {\n"
                     "  if (status < 0) lv_label_set_text(id(mu_src), \"PC offline\");\n"
                     "  else " + sub("if (status != 200) return;\nJsonDocument doc = json::parse_json(body);\n"
@@ -1877,9 +2457,25 @@ def cmd_build(a):
             " delete r;\n"
             "}\n")
         return [
+            {"id": "pc_conn_show", "then": [{"lambda": 'bool ok = id(pc_err).empty() && id(pc_ok_ms) != 0;\nlv_label_set_text(id(pc_addr), ("Agent at " + deck_net_base.substr(7)).c_str());\nlv_label_set_text(id(pc_state), ok ? "Connected" : id(pc_trying) ? "Connecting..." : "Not connected");\nlv_obj_set_style_text_color(id(pc_state), lv_color_hex(ok ? 0x34D399 : id(pc_trying) ? 0xFBBF24 : 0xF87171), 0);\nstd::string why;\nif (!wifi::global_wifi_component->is_connected()) why = "The panel itself is not connected to Wi-Fi.";\nelse if (ok) why = str_sprintf("The SmartDeck agent on your PC answered %u s ago.", (unsigned) ((millis() - id(pc_ok_ms)) / 1000));\nelse if (id(pc_trying)) why = "Trying to reach the agent...";\nelse why = id(pc_err).empty() ? std::string("No reply from the PC yet.") : id(pc_err);\nif (!ok) {\n  uint32_t h = deck_net_heard_ms;\n  if (h) why += str_sprintf("\\n\\nThe PC last announced itself %u s ago at %s.", (unsigned) ((millis() - h) / 1000),\n                           deck_net_ip_str(deck_net_found_ip).c_str());\n  else why += "\\n\\nThe PC hasn\'t announced itself on the network. Is the agent running on the PC? "\n              "(it broadcasts its address every 5 s, so a new IP is picked up automatically)";\n}\nlv_label_set_text(id(pc_why), why.c_str());\n'}]},
+            *([{"id": "jm_open", "then": [
+                {"lambda": "for (auto *o : {" + ", ".join(f"id({x})" for x in popup_ids) + "}) lv_obj_set_hidden(o, true);\n"
+                           "lv_obj_set_hidden(id(jm_panel), false); lv_obj_set_hidden(id(jm_badge), true);\n"
+                           'deck_net_send(DECK_NET_VOL, 0, "/jobs/seen", true);'}]}] if jobmail_on else []),
+            {"id": "pc_reconnect", "then": [
+                {"lambda": "id(pc_trying) = true; id(pc_fail) = 0; deck_net_reconnect();"},
+                {"script.execute": "pc_fetch"}, {"script.execute": "pc_conn_show"}]},
+            {"id": "pc_panel_open", "then": [
+                {"script.execute": "pc_conn_show"}, {"lvgl.widget.show": "pc_panel"},
+                {"if": {"condition": {"lambda": "return !(id(pc_err).empty() && id(pc_ok_ms) != 0);"},
+                        "then": [{"script.execute": "pc_reconnect"}]}}]},
             {"id": "pc_fetch", "then": [{"lambda":
                 f'deck_net_send(DECK_NET_LAYOUT, 0, str_sprintf("{base}/layout?v=%d&m=%d", id(pc_ver), id(mu_ver)), false);'}]},
-            {"id": "pc_run", "mode": "queued", "parameters": {"slot": "int"}, "then": [
+            {"id": "pc_run", "mode": "queued", "parameters": {"slot": "int"}, "then": [{"if": {
+                "condition": {"lambda": "return slot >= 0 && slot < %d && id(pc_vpop)[slot];" % PC_SLOTS},
+                "then": [{"if": {"condition": {"lambda": "return id(pc_vpop)[slot] == 2;"},
+                                 "then": [{"script.execute": "sb_open"}], "else": [{"script.execute": "vol_panel_open"}]}}],
+                "else": [
                 # HA widget on a toggleable entity: the panel toggles it in HA itself (no PC round trip)
                 {"if": {"condition": {"lambda":
                     "if (slot < 0 || slot >= %d || id(pc_wtype)[slot] != 3) return false;\n"
@@ -1891,7 +2487,20 @@ def cmd_build(a):
                         "else": [
                 {"lambda": f'id(pc_slot) = slot; deck_net_send(DECK_NET_RUN, slot, str_sprintf("{base}/run/slot/%d?v=%d", slot, id(pc_ver)), true);'},
                 {"delay": "1500ms"},
-                {"lambda": restore}]}}]},
+                {"lambda": restore}]}}]}}]},
+            {"id": "vol_set", "mode": "queued", "max_runs": 3, "parameters": {"v": "int"}, "then": [{"lambda":
+                f'id(pc_vol_t) = millis(); id(pc_vol) = v; id(pc_vmute) = 0;\n'
+                f'deck_net_send(DECK_NET_VOL, 0, str_sprintf("{base}/music/vol/%d", v), true);'}]},
+            {"id": "vol_mute_toggle", "then": [{"lambda":
+                f'id(pc_vol_t) = millis(); id(pc_vmute) = !id(pc_vmute);\n'
+                'lv_obj_set_state(id(vol_mute), LV_STATE_CHECKED, id(pc_vmute));\n'
+                f'deck_net_send(DECK_NET_VOL, 0, "{base}/music/mute", true);'}]},
+            {"id": "vol_panel_open", "then": [{"lambda":
+                "int v = id(pc_vol) >= 0 ? id(pc_vol) : 50;\n"
+                "lv_slider_set_value(id(vol_slider), v, LV_ANIM_OFF);\n"
+                "lv_label_set_text(id(vol_value), id(pc_vol) >= 0 ? str_sprintf(\"%d%%\", v).c_str() : \"--\");\n"
+                "lv_obj_set_state(id(vol_mute), LV_STATE_CHECKED, id(pc_vmute));"},
+                {"lvgl.widget.show": "vol_panel"}]},
         ] + ([
             {"id": "music_cmd", "mode": "queued", "max_runs": 4, "parameters": {"cmd": "string"}, "then": [
                 {"lambda": f'deck_net_send(DECK_NET_MUSIC, 0, std::string("{base}/music/") + cmd, true);'}]},
@@ -1920,7 +2529,7 @@ def cmd_build(a):
             "  else deck_fit(nm[i], v, id(pc_wvw)[i], {id(font_md)->get_lv_font(), id(font_sm)->get_lv_font()});\n"
             "}")
 
-    popup_ids = ["wifi_setup", "screen_panel", "dimmer"] + (["timer_panel"] if timer_tile else []) + \
+    popup_ids = ["wifi_setup", "screen_panel", "dimmer"] + (["vol_panel", "pc_panel"] if pc_dynamic else []) + (["jm_panel", "ivp_panel", "ivr_panel"] if jobmail_on else []) + ["shade"] + (["sb_panel"] if pc_dynamic else []) + (["timer_panel"] if timer_tile else []) + \
                 (["clim_panel"] if climate_tiles else [])
 
     # ------------------------------------------------------------------ gradients (glass + background glow)
@@ -1969,7 +2578,114 @@ def cmd_build(a):
         f"  if (col < 0 || col > {nav_count - 1}) return;\n"
         "  lv_tileview_set_tile_by_index(tv, col, 0, LV_ANIM_OFF);\n"
         "  id(nav_select)->execute(col);\n"
-        "}, LV_EVENT_GESTURE, nullptr);")
+        "}, LV_EVENT_GESTURE, nullptr);"
+        + ("\nlv_obj_remove_flag(id(mu_vol), LV_OBJ_FLAG_GESTURE_BUBBLE);" if music_on else ""))
+
+    def fmt_secs():
+        return ('auto fm = [](int s) { return s <= 0 ? std::string("never") : s < 3600 ? str_sprintf("%d min", s / 60) : str_sprintf("%d h", s / 3600); };\n')
+    shade_lambda = (
+        ("deck_set_text(id(sh_wx_v), lv_label_get_text(id(wx_temp_lbl)));\n"
+         "deck_set_text(id(sh_wx_s), lv_label_get_text(id(wx_cond_lbl)));\n" if weather else "")
+        + "bool w = wifi::global_wifi_component->is_connected();\n"
+        "deck_set_text(id(sh_wifi_v), w ? id(wifi_ssid_now).state : std::string(\"Not connected\"));\n"
+        "{ float r = id(wifi_rssi).state; std::string q = std::isnan(r) ? std::string(\"--\") :\n"
+        "    str_sprintf(\"%s \\u00B7 %.0f dBm\", r > -55 ? \"Excellent\" : r > -67 ? \"Good\" : r > -75 ? \"Fair\" : \"Weak\", r);\n"
+        "  deck_set_text(id(sh_wifi_s), w ? q + \" \\u00B7 \" + id(wifi_ip).state : std::string(\"Tap to set up Wi-Fi\")); }\n"
+        "bool ha = api::global_api_server->is_connected(true);\n"
+        "deck_set_text(id(sh_ha_v), ha ? \"Connected\" : \"Not connected\");\n"
+        "deck_set_text(id(sh_ha_s), ha ? \"Lights and devices are live\" : \"Waiting for Home Assistant\");\n"
+        + ("{ bool ok = id(pc_err).empty() && id(pc_ok_ms) != 0;\n"
+           "  deck_set_text(id(sh_pc_v), ok ? \"Connected\" : id(pc_trying) ? \"Connecting...\" : \"Not connected\");\n"
+           "  std::string m; lv_obj_t *mb[3] = {id(md_0), id(md_1), id(md_2)}; lv_obj_t *ml[3] = {id(md_0_lbl), id(md_1_lbl), id(md_2_lbl)};\n"
+           "  for (int k = 0; k < 3; k++) if (lv_obj_has_state(mb[k], LV_STATE_CHECKED)) m = std::string(lv_label_get_text(ml[k])) + \" mode\";\n"
+           "  std::string why = lv_label_get_text(id(md_why)); if (why.rfind(\"auto: \", 0) == 0) why = why.substr(6);\n"
+           "  deck_set_text(id(sh_pc_s), ok ? m + (why.empty() ? std::string() : \" \\u00B7 \" + why) : std::string(\"Tap for details\")); }\n"
+           if pc_dynamic else "")
+        + ("{ bool nw = !lv_obj_has_flag(id(jm_badge), LV_OBJ_FLAG_HIDDEN);\n"
+           "  deck_set_text(id(sh_jm_v), nw ? std::string(lv_label_get_text(id(jm_badge_lbl))) + \" new\" : std::string(\"Nothing new\"));\n"
+           "  deck_set_text(id(sh_jm_s), !lv_obj_has_flag(id(jm_iv), LV_OBJ_FLAG_HIDDEN) ? \"Next: \" + std::string(lv_label_get_text(id(jm_iv_lbl)))\n"
+           "                                                                       : std::string(lv_label_get_text(id(jm_foot)))); }\n"
+           if jobmail_on else "")
+        + fmt_secs() +
+        "deck_set_text(id(sh_scr_v), str_sprintf(\"%d%%\", id(screen_bri)));\n"
+        "deck_set_text(id(sh_scr_s), \"Dims after \" + fm(id(dim_after)) + \" \\u00B7 off \" + fm(id(off_after)));\n")
+    shade_scripts = [
+        {"id": "shade_refresh", "then": [{"lambda": shade_lambda}]},
+        {"id": "shade_open", "then": [
+            {"lambda": "for (auto *o : {" + ", ".join(f"id({x})" for x in popup_ids) + "}) lv_obj_set_hidden(o, true);"},
+            {"script.execute": "shade_refresh"}, {"lvgl.widget.show": "shade"}]},
+    ]
+    SHADE_GESTURE = (
+        "lv_obj_add_flag(id(status_bar), LV_OBJ_FLAG_CLICKABLE);\n"
+        "lv_obj_add_event_cb(id(status_bar), [](lv_event_t *e) {   // swipe down on the top bar -> status shade\n"
+        "  if (lv_indev_get_gesture_dir(lv_indev_active()) != LV_DIR_BOTTOM) return;\n"
+        "  lv_indev_wait_release(lv_indev_active()); id(shade_open)->execute();\n"
+        "}, LV_EVENT_GESTURE, nullptr);\n"
+        "for (lv_obj_t *o : {id(shade), id(shade_card)}) lv_obj_add_event_cb(o, [](lv_event_t *e) {   // swipe up closes it\n"
+        "  if (lv_indev_get_gesture_dir(lv_indev_active()) != LV_DIR_TOP) return;\n"
+        "  lv_indev_wait_release(lv_indev_active()); lv_obj_set_hidden(id(shade), true);\n"
+        "}, LV_EVENT_GESTURE, nullptr);\n")
+
+    SHADE_GESTURE += (
+        "lv_obj_remove_flag(id(idle_clk), LV_OBJ_FLAG_GESTURE_BUBBLE);\n"
+        "lv_obj_add_event_cb(id(idle_clk), [](lv_event_t *e) {   // screensaver wake: tap / double tap / hold / swipe up\n"
+        "  static uint32_t last = 0;\n"
+        "  lv_event_code_t c = lv_event_get_code(e); int m = id(clock_wake); bool wake = false;\n"
+        "  if (c == LV_EVENT_CLICKED) wake = m == 0;\n"
+        "  else if (c == LV_EVENT_SHORT_CLICKED && m == 1) { uint32_t n = lv_tick_get(); wake = n - last < 500; last = n; }\n"
+        "  else if (c == LV_EVENT_LONG_PRESSED) wake = m == 2;\n"
+        "  else if (c == LV_EVENT_GESTURE) wake = m == 3 && lv_indev_get_gesture_dir(lv_indev_active()) == LV_DIR_TOP;\n"
+        "  if (!wake) return;\n"
+        "  lv_indev_wait_release(lv_indev_active());\n"
+        "  lv_obj_set_hidden(id(idle_clk), true); id(screen_wake)->execute();\n"
+        "}, LV_EVENT_ALL, nullptr);\n"
+        "id(screen_labels)->execute();\n")
+
+    phase2_scripts = [
+        {"id": "sb_open", "then": [
+            {"lambda": "for (auto *o : {" + ", ".join(f"id({x})" for x in popup_ids) + "}) lv_obj_set_hidden(o, true);"},
+            {"lvgl.widget.show": "sb_panel"}]},
+        {"id": "idle_fill", "then": [{"lambda":
+            "auto n = id(ha_time).now();\n"
+            "if (n.is_valid()) { deck_set_text(id(ic_time), n.strftime(\"%H:%M\")); deck_set_text(id(ic_date), n.strftime(\"%A, %d %B\")); }\n"
+            "std::vector<std::string> parts;\n"
+            + ("parts.push_back(std::string(lv_label_get_text(id(wx_temp_lbl))) + \" \" + lv_label_get_text(id(wx_cond_lbl)));\n" if weather else "")
+            + ("if (!lv_obj_has_flag(id(iv_pill), LV_OBJ_FLAG_HIDDEN)) parts.push_back(\"Interview: \" + std::string(lv_label_get_text(id(iv_pill))));\n"
+               "else if (!lv_obj_has_flag(id(jm_iv), LV_OBJ_FLAG_HIDDEN)) parts.push_back(\"Next interview: \" + std::string(lv_label_get_text(id(jm_iv_lbl))));\n"
+               "if (!lv_obj_has_flag(id(jm_badge), LV_OBJ_FLAG_HIDDEN)) parts.push_back(std::string(lv_label_get_text(id(jm_badge_lbl))) + \" new job updates\");\n"
+               if jobmail_on else "") +
+            "std::string t; for (auto &x : parts) { if (!t.empty()) t += \"   \\u00B7   \"; t += x; }\n"
+            "deck_set_text(id(ic_info), t);\n"}]},
+    ]
+    if jobmail_on:
+        phase2_scripts += [
+            {"id": "ivp_open", "then": [
+                {"lambda": "for (auto *o : {" + ", ".join(f"id({x})" for x in popup_ids) + "}) lv_obj_set_hidden(o, true);\n"
+                           "lv_obj_set_hidden(id(idle_clk), true);\n"
+                           "deck_set_text(id(ivp_title), \"Interview: \" + id(iv_c));\n"
+                           "deck_set_text(id(ivp_sub), id(iv_r) + (id(iv_r).empty() ? \"\" : \" \\u00B7 \") + id(iv_h));\n"
+                           "deck_set_text(id(ivp_l2), id(iv_m) ? \"Open the Meet link\" : \"No Meet link in the calendar\");"},
+                {"script.execute": "screen_wake"},
+                {"lvgl.widget.show": "ivp_panel"}]},
+            {"id": "iv_after", "then": [{"lambda":
+                "auto n = id(ha_time).now(); if (!n.is_valid() || id(iv_t) <= 0 || id(iv_rated) == id(iv_t)) return;\n"
+                "int d = (int) n.timestamp - id(iv_t);\n"
+                "if (d < -900 || d > 3 * 3600) return;\n"
+                "deck_set_text(id(ivr_title), \"How did the \" + id(iv_c) + \" interview go?\");\n"
+                "lv_obj_set_hidden(id(ivr_panel), false);"}]},
+        ]
+    IV_TICK = (
+        "if (id(iv_t) > 0 && id(ha_time).now().is_valid()) {\n"
+        "  int left = id(iv_t) - (int) id(ha_time).now().timestamp;\n"
+        "  std::string s;\n"
+        "  if (left > 0 && left <= 3 * 3600) s = id(iv_c) + \" \" + (left >= 3600 ? str_sprintf(\"%dh %02dm\", left / 3600, left % 3600 / 60)\n"
+        "                                                                       : str_sprintf(\"%d min\", (left + 59) / 60));\n"
+        "  else if (left <= 0 && left > -1800) s = id(iv_c) + \" now\";\n"
+        "  lv_obj_set_hidden(id(iv_pill), s.empty()); deck_set_text(id(iv_pill), s);\n"
+        "  if (left > 0 && left <= 600 && id(iv_shown) != id(iv_t)) { id(iv_shown) = id(iv_t); id(ivp_open)->execute(); }\n"
+        "  if (!lv_obj_has_flag(id(ivp_panel), LV_OBJ_FLAG_HIDDEN))\n"
+        "    deck_set_text(id(ivp_left), left > 0 ? str_sprintf(\"%d:%02d\", left / 60, left % 60) : std::string(\"now\"));\n"
+        "} else lv_obj_set_hidden(id(iv_pill), true);\n") if jobmail_on else ""
 
     # ------------------------------------------------------------------ assemble
     doc = {
@@ -1978,7 +2694,9 @@ def cmd_build(a):
                           **({"pc_token": Secret("pc_token")} if pc_dynamic else {})},
         "esphome": {"name": "${name}", "friendly_name": "${friendly_name}", "includes": ["deck_helpers.h", "deck_lvgl.h", "deck_crumb.h", "deck_net.h"],
                     "on_boot": [{"priority": -100, "then": [
-                        {"lambda": "deck_crumb_start(); deck_perf_start();\n" + SWIPE + "\n" + (' deck_net_start("${pc_token}");' if pc_dynamic else "")},
+                        {"lambda": "".join(f"const_cast<lv_font_t *>(id({a})->get_lv_font())->fallback = id({b})->get_lv_font();\n"
+                                           for a, b in he_fonts) + "deck_crumb_start(); deck_perf_start();\n" + SWIPE + "\n" + SHADE_GESTURE + "\n" + (' deck_net_start("${pc_token}");\n deck_net_set_host(id(pc_ip) ? deck_net_ip_str(id(pc_ip)) : std::string('
+                          + cstr(str(PC_CFG.get("host", ""))) + '), id(pc_port));' if pc_dynamic else "")},
                         *([{"lvgl.tileview.select": {"id": "main_tv", "tile_id": "scr_ha", "animated": False}}] if start_ha else []),
                         {"light.turn_on": {"id": "backlight", "brightness": Lambda("return id(screen_bri) / 100.0f;")}},
                         {"script.execute": "screen_labels"},
@@ -2008,13 +2726,32 @@ def cmd_build(a):
                     {"id": "dim_after", "type": "int", "restore_value": True, "initial_value": str(idle_secs(idle.get("dim_after", "0")))},
                     {"id": "off_after", "type": "int", "restore_value": True, "initial_value": str(idle_secs(idle.get("off_after", "0")))},
                     {"id": "screen_state", "type": "int", "initial_value": "0"},
+                    {"id": "clock_after", "type": "int", "restore_value": True, "initial_value": str(idle_secs(idle.get("clock_after", "5min")))},
+                    {"id": "clock_wake", "type": "int", "restore_value": True,
+                     "initial_value": str({"tap": 0, "double_tap": 1, "hold": 2, "swipe_up": 3}.get(str(idle.get("clock_wake", "tap")), 0))},
+                    {"id": "air_on", "type": "bool", "initial_value": "false"},
+                    {"id": "air_dismiss", "type": "bool", "initial_value": "false"},
+                    {"id": "iv_t", "type": "int", "initial_value": "0"},
+                    {"id": "iv_shown", "type": "int", "initial_value": "0"},
+                    {"id": "iv_rated", "type": "int", "restore_value": True, "initial_value": "0"},
+                    {"id": "iv_m", "type": "bool", "initial_value": "false"},
+                    *[{"id": g, "type": "std::string", "initial_value": '""'} for g in ("iv_c", "iv_r", "iv_h")],
                     {"id": "clim_entity", "type": "std::string", "initial_value": '""'},
                     {"id": "clim_set", "type": "float", "initial_value": "24"},
                     {"id": "clim_step", "type": "float", "initial_value": "1"},
                     *([{"id": "pc_ver", "type": "int", "initial_value": "0"},
                        {"id": "pc_fail", "type": "int", "initial_value": "0"},
                        {"id": "pc_slot", "type": "int", "initial_value": "0"},
-                       {"id": "pc_sub", "type": "std::vector<std::string>", "initial_value": f"std::vector<std::string>({PC_SLOTS})"}]
+                       {"id": "pc_sub", "type": "std::vector<std::string>", "initial_value": f"std::vector<std::string>({PC_SLOTS})"},
+                       {"id": "pc_vpop", "type": "std::vector<int>", "initial_value": f"std::vector<int>({PC_SLOTS})"},
+                       {"id": "pc_vol", "type": "int", "initial_value": "-1"},
+                       {"id": "pc_vmute", "type": "int", "initial_value": "0"},
+                       {"id": "pc_vol_t", "type": "uint32_t", "initial_value": "0"},
+                       {"id": "pc_ip", "type": "uint32_t", "restore_value": True, "initial_value": str(ip_u32(PC_CFG.get("host", "")))},
+                       {"id": "pc_port", "type": "int", "restore_value": True, "initial_value": str(int(PC_CFG.get("port", 8765)))},
+                       {"id": "pc_err", "type": "std::string", "initial_value": '""'},
+                       {"id": "pc_ok_ms", "type": "uint32_t", "initial_value": "0"},
+                       {"id": "pc_trying", "type": "bool", "initial_value": "false"}]
                       if pc_dynamic else []),
                     *([{"id": "mu_ver", "type": "int", "initial_value": "0"},
                        *[{"id": f"pc_{g}", "type": "std::vector<int>", "initial_value": f"std::vector<int>({PC_SLOTS})"}
@@ -2023,8 +2760,11 @@ def cmd_build(a):
                          for g in ("went", "wunit")]] if pc_dynamic else [])] + globals_,
         "script": [
             {"id": "update_clock", "then": [
+                {"if": {"condition": {"lambda": "return !lv_obj_has_flag(id(idle_clk), LV_OBJ_FLAG_HIDDEN);"},
+                        "then": [{"script.execute": "idle_fill"}]}},
                 lbl_update("clock_lbl", "return id(ha_time).now().strftime(\"%H:%M\");"),
-                lbl_update("date_lbl", "return id(ha_time).now().strftime(\"%A, %d %B\");"),
+                lbl_update("date_lbl", "return id(ha_time).now().strftime(\"%a %d %b\")"
+                           + (" + std::string(\" \\u00B7 \") + lv_label_get_text(id(wx_temp_lbl))" if weather else "") + ";"),
                 lbl_update("greet_lbl", "int h = id(ha_time).now().hour;\n"
                            "const char *g = h < 5 ? \"Good night\" : h < 12 ? \"Good morning\" : h < 18 ? \"Good afternoon\" : h < 22 ? \"Good evening\" : \"Good night\";\n"
                            + (f"return std::string(g) + {cstr(', ' + cfg['greeting_name'])};" if cfg.get("greeting_name") else "return std::string(g);"))]},
@@ -2042,8 +2782,15 @@ def cmd_build(a):
                 {"lvgl.tileview.select": {"id": "main_tv", "tile_id": "scr_ha" if start_ha else "scr_pc", "animated": True}},
                 {"script.execute": {"id": "nav_select", "page": 0 if start_ha else 1}}]},
             *(pc_scripts() if pc_dynamic else []),
+            *shade_scripts,
+            *phase2_scripts,
             {"id": "screen_labels", "then": [
-                {"lambda": "lv_obj_set_state(id(dim_opt_0), LV_STATE_CHECKED, id(dim_after) == 0);\nlv_obj_set_state(id(dim_opt_60), LV_STATE_CHECKED, id(dim_after) == 60);\nlv_obj_set_state(id(dim_opt_300), LV_STATE_CHECKED, id(dim_after) == 300);\nlv_obj_set_state(id(dim_opt_900), LV_STATE_CHECKED, id(dim_after) == 900);\nlv_obj_set_state(id(off_opt_0), LV_STATE_CHECKED, id(off_after) == 0);\nlv_obj_set_state(id(off_opt_600), LV_STATE_CHECKED, id(off_after) == 600);\nlv_obj_set_state(id(off_opt_1800), LV_STATE_CHECKED, id(off_after) == 1800);\nlv_obj_set_state(id(off_opt_3600), LV_STATE_CHECKED, id(off_after) == 3600);"},
+                {"lambda": "lv_obj_set_state(id(dim_opt_0), LV_STATE_CHECKED, id(dim_after) == 0);\nlv_obj_set_state(id(dim_opt_60), LV_STATE_CHECKED, id(dim_after) == 60);\nlv_obj_set_state(id(dim_opt_300), LV_STATE_CHECKED, id(dim_after) == 300);\nlv_obj_set_state(id(dim_opt_900), LV_STATE_CHECKED, id(dim_after) == 900);\nlv_obj_set_state(id(off_opt_0), LV_STATE_CHECKED, id(off_after) == 0);\nlv_obj_set_state(id(off_opt_600), LV_STATE_CHECKED, id(off_after) == 600);\nlv_obj_set_state(id(off_opt_1800), LV_STATE_CHECKED, id(off_after) == 1800);\nlv_obj_set_state(id(off_opt_3600), LV_STATE_CHECKED, id(off_after) == 3600);\n"
+                           "for (int v : {0, 60, 300, 900}) lv_obj_set_state(v == 0 ? id(clk_opt_0) : v == 60 ? id(clk_opt_60) : v == 300 ? id(clk_opt_300) : id(clk_opt_900), LV_STATE_CHECKED, id(clock_after) == v);\n"
+                           "lv_obj_t *wk[4] = {id(wake_opt_0), id(wake_opt_1), id(wake_opt_2), id(wake_opt_3)};\n"
+                           "for (int k = 0; k < 4; k++) lv_obj_set_state(wk[k], LV_STATE_CHECKED, id(clock_wake) == k);\n"
+                           "static const char *hint[4] = {\"tap anywhere to wake\", \"double-tap to wake\", \"touch and hold to wake\", \"swipe up to wake\"};\n"
+                           "lv_label_set_text(id(ic_hint), hint[id(clock_wake) & 3]);"},
                 lbl_update("scr_lbl", 'return str_sprintf("%d%%", id(screen_bri));')]},
             {"id": "screen_panel_open", "then": [
                 {"lvgl.slider.update": {"id": "scr_slider", "value": Lambda("return id(screen_bri);")}},
@@ -2121,6 +2868,11 @@ def cmd_build(a):
                 "if (id(screen_state) == 0 && id(dim_after) > 0 && idle >= (uint32_t) id(dim_after)) {\n"
                 f"  id(screen_state) = 1; auto c = id(backlight).turn_on(); c.set_brightness({int(idle.get('dim_brightness', 15)) / 100:.2f}f); c.perform();\n"
                 "}\n"
+                "if (id(clock_after) > 0 && idle >= (uint32_t) id(clock_after) && id(screen_state) < 2 && !id(air_on)\n"
+                "    && lv_obj_has_flag(id(idle_clk), LV_OBJ_FLAG_HIDDEN)) {\n"
+                "  id(idle_fill)->execute(); lv_obj_set_hidden(id(idle_clk), false);\n"
+                "  auto c = id(backlight).turn_on(); c.set_brightness(std::max(0.08f, id(screen_bri) / 300.0f)); c.perform();\n"
+                "}\n"
                 "if (id(screen_state) < 2 && id(off_after) > 0 && idle >= (uint32_t) id(off_after)) {\n"
                 "  id(screen_state) = 2; lv_obj_set_hidden(id(dimmer), true);\n"
                 "  auto c = id(backlight).turn_off(); c.perform(); id(lvgl_ui).set_paused(true, false);\n"
@@ -2131,6 +2883,9 @@ def cmd_build(a):
                            f"? {C_OK} : {C_BAD}), 0);"},
                 *([{"lambda": ha_widget_lambda}] if ha_widget_lambda else []),
                 {"lambda": "deck_crumb_report();"},
+                {"if": {"condition": {"lambda": "return !lv_obj_has_flag(id(shade), LV_OBJ_FLAG_HIDDEN);"},
+                        "then": [{"script.execute": "shade_refresh"}]}},
+                *([{"lambda": IV_TICK}] if jobmail_on else []),
                 {"if": {
             "condition": {"wifi.connected": {}},
             "then": [{"lvgl.label.update": {"id": "wifi_icon", "text": glyph("wifi"), "text_color": Raw("0x5EEAD4")}},
@@ -2155,7 +2910,8 @@ def cmd_build(a):
                                        "mirror_x": (cfg.get("touch") or {}).get("mirror_x", True),
                                        "mirror_y": (cfg.get("touch") or {}).get("mirror_y", False)},
                          "on_release": [{"if": {
-            "condition": {"lambda": "return id(screen_state) != 0 || id(lvgl_ui).is_paused();"},
+            "condition": {"lambda": "if (id(screen_state) == 1 && !lv_obj_has_flag(id(idle_clk), LV_OBJ_FLAG_HIDDEN)) return false;   // screensaver: its own wake gesture\n"
+                                   "return id(screen_state) != 0 || id(lvgl_ui).is_paused();"},
             "then": [{"script.execute": "screen_wake"}]}}]}],
         "font": fonts,
         **({"image": [{"file": "wallpaper.png", "id": "wallpaper", "type": "RGB565"}]} if glow_bg else {}),
@@ -2173,13 +2929,13 @@ def cmd_build(a):
             "theme": {"button": {"bg_color": Raw(C_TILE), "radius": 22, "shadow_width": 0, "text_color": Raw(C_TEXT)},
                       "slider": {"bg_opa": "COVER"}},
             "style_definitions": [
-                {"id": "glass_tile", "radius": 20, "border_width": 0, **border(0.13), "pad_all": 20, "shadow_width": 0, "text_color": Raw(C_TEXT), **glass_fill},
+                {"id": "glass_tile", "radius": 20, "border_width": 2, **border(0.36), "pad_all": 18, "shadow_width": 0, "text_color": Raw(C_TEXT), **glass_fill},
                 {"id": "glass_panel", "border_width": 0, **border(0.18),
                  "shadow_width": 0, "text_color": Raw(C_TEXT), **glass_fill},
                 {"id": "glass_chip", "radius": 26, "border_width": 0, **border(0.18), "shadow_width": 0, "pad_left": 18, "pad_right": 18, "pad_top": 0,
                  "pad_bottom": 0, "text_color": Raw(C_TEXT), **glass_fill},
                 {"id": "glass_btn", "bg_color": Raw("0xFFFFFF"), "bg_opa": "12%", "radius": 22, "border_width": 2,
-                 "border_color": Raw("0xFFFFFF"), "border_opa": "14%", "shadow_width": 0, "text_color": Raw(C_TEXT),
+                 "border_color": Raw("0xFFFFFF"), "border_opa": "28%", "shadow_width": 0, "text_color": Raw(C_TEXT),
                  "pad_all": 0},
                 {"id": "glass_card", "radius": 36, "border_width": 2, "border_color": Raw("0xFFFFFF"),
                  "border_opa": "18%", "text_color": Raw(C_TEXT),
@@ -2197,7 +2953,7 @@ def cmd_build(a):
                 {"id": "round_btn", "bg_color": Raw("0xFFFFFF"), "bg_opa": "12%", "border_width": 0,
                  "shadow_width": 0, "text_color": Raw(C_TEXT)},
             ],
-            "top_layer": top_layer,
+            "top_layer": {"widgets": top_layer["widgets"] + ([air_bar()] if pc_dynamic else []) + [idle_clock()]},
             "pages": lv_pages,
         },
     }
