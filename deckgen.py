@@ -793,6 +793,9 @@ def cmd_build(a):
     music_on = pc_dynamic and bool(cfg.get("music"))
     # JobMail (deck.yaml `jobmail: http://server`): the PC agent summarises it -> header chip with a badge + popup
     jobmail_on = pc_dynamic and bool(cfg.get("jobmail"))
+    # deck.yaml layout: desk (default) = one screen, PC section on top + Job updates & Home below, no tabs;
+    #                   tabs = the older Home | PC | Music screens with nav buttons
+    desk = pc_dynamic and str(cfg.get("layout", "desk")).lower() != "tabs"
 
     # every deck.yaml page becomes a section on one of two swipeable screens:
     #   left = Home Assistant (all rooms, scrolls), right = PC (pages whose tiles are pc: shortcuts)
@@ -827,6 +830,30 @@ def cmd_build(a):
     tile_no = 0
     light_tiles = []
 
+    DESK_HOME_W, DESK_TILE_GAP = 688, 12
+    DESK_TILE_W = (DESK_HOME_W - 2 * DESK_TILE_GAP) // 3
+
+    def compact_tile(b):
+        """Desk Home grid: 3 per row, icon on the left, name + state on the right, no badge."""
+        b.update(width=DESK_TILE_W, height=76, pad_all=0, pad_left=12, pad_right=10, radius=18)
+        kept = []
+        for c in b["widgets"]:
+            kind, o = next(iter(c.items()))
+            oid = str(o.get("id", ""))
+            if kind == "obj" and oid.endswith("_chip"):
+                o.update(align="LEFT_MID", width=46, height=46, radius=23)
+                o.pop("x", None); o.pop("y", None)
+                for ic in o.get("widgets", []):
+                    ic["label"]["text_font"] = "icon_chip"
+            elif kind == "label" and oid.endswith("_name"):
+                o.update(align="LEFT_MID", x=56, y=-12, text_font="font_sm", width=DESK_TILE_W - 12 - 10 - 4 - 56)
+            elif kind == "label" and oid.endswith("_state"):
+                o.update(align="LEFT_MID", x=56, y=13, text_font="font_xs", width=DESK_TILE_W - 12 - 10 - 4 - 56)
+            else:
+                continue          # badges ("Hold", "...") don't fit the compact tile
+            kept.append(c)
+        b["widgets"] = kept
+
     def bg_layers(media=False):
         """Soft colour glow behind the glass: full-screen radial gradients (static, drawn by LVGL)."""
         ox, oy = (-48, -104) if media else (0, 0)   # media page has padding; the wallpaper must still cover the screen
@@ -835,6 +862,7 @@ def cmd_build(a):
         return [{"image": {"src": "wallpaper", "x": ox, "y": oy, "clickable": False, "ignore_layout": True}}]
 
     # ------------------------------------------------------------------ pages
+    seen_ents: set[str] = set()       # desk: a device on several pages shows once
     for pi, p in enumerate(pages):
         pid = f"page_{pi}"
         nav_ic = glyph(p["icon"])
@@ -843,6 +871,10 @@ def cmd_build(a):
         text_chars.update(nav_name)
         widgets = []
         for ti, t in enumerate(p["tiles"]):
+            if desk and not p["pc"] and t.get("entity"):
+                if t["entity"] in seen_ents:
+                    continue
+                seen_ents.add(t["entity"])
             tile_no += 1
             n = tile_no
             ent = t.get("entity")
@@ -1022,6 +1054,9 @@ def cmd_build(a):
         for w in widgets:   # fixed-size tiles in a wrapping flow (screens scroll if they're full)
             for k in ("grid_cell_column_pos", "grid_cell_row_pos", "grid_cell_x_align", "grid_cell_y_align"):
                 w["button"].pop(k, None)
+            if desk and not p["pc"]:
+                compact_tile(w["button"])
+                continue
             w["button"]["width"] = 230
             w["button"]["height"] = 182 if p["pc"] else 172
             if p["pc"] and len(widgets) > 15:          # up to 18 shortcuts: 6 per row, still 3 rows
@@ -1057,7 +1092,9 @@ def cmd_build(a):
 
     mode_bar = []
     if pc_dynamic:
-        icon_glyphs.update(glyph(g) for g in ("code-braces", "controller", "party-popper", "monitor", "swap-horizontal"))
+        icon_glyphs.update(glyph(g) for g in ("code-braces", "controller", "party-popper", "monitor", "swap-horizontal", "home"))
+        MODE_PATH = ["/mode/auto", "/mode/0", "/mode/1"] if desk else [f"/mode/{k}" for k in range(3)]
+
         def mode_btn(k, g, name):
             return {"button": {
                 "id": f"md_{k}", "height": 50, "width": "SIZE_CONTENT", "radius": 25, "styles": "nav_style",
@@ -1069,13 +1106,15 @@ def cmd_build(a):
                 "widgets": [{"label": {"text": glyph(g), "text_font": "icon_chip"}},
                             {"label": {"id": f"md_{k}_lbl", "text": name, "text_font": "font_chip"}}],
                 "on_click": [{"lambda": "".join(f"lv_obj_set_state(id(md_{j}), LV_STATE_CHECKED, {str(j == k).lower()});" for j in range(3))
-                                        + f'\ndeck_set_text(id(md_why), "");\ndeck_net_send(DECK_NET_MODE, {k}, "/mode/{k}", true);'}]}}
+                                        + f'\ndeck_set_text(id(md_why), "");\ndeck_net_send(DECK_NET_MODE, {k}, "{MODE_PATH[k]}", true);'}]}}
         mode_bar = [{"obj": {"width": 1224, "height": 56, "bg_opa": "TRANSP", "border_width": 0, "pad_all": 0, "pad_left": 0,
                              "scrollable": False,
                              "layout": {"type": "FLEX", "flex_flow": "ROW", "flex_align_main": "START", "flex_align_cross": "CENTER",
                                         "flex_align_track": "CENTER", "pad_column": 10},
-                             "widgets": [mode_btn(0, "code-braces", "Work"), mode_btn(1, "controller", "Game"),
-                                         mode_btn(2, "party-popper", "Fun"),
+                             "widgets": ([mode_btn(0, "home", "Default"), mode_btn(1, "code-braces", "Work"),
+                                          mode_btn(2, "controller", "Game")] if desk else
+                                         [mode_btn(0, "code-braces", "Work"), mode_btn(1, "controller", "Game"),
+                                          mode_btn(2, "party-popper", "Fun")]) + [
                                          {"label": {"id": "md_why", "text": "", "text_font": "font_sm", "text_color": Raw(C_MUTED),
                                                     "pad_left": 10, "flex_grow": 1, "long_mode": "DOT"}},
                                          {"button": {
@@ -1093,7 +1132,7 @@ def cmd_build(a):
                                                                            "if (nx != id(pc_sel)) { id(pc_sel) = nx;\n"
                                                                            "  deck_set_text(id(pc_sw_lbl), deck_pc_name(nx)); }"}],
                                              "on_long_press": [{"script.execute": "pc_panel_open"}]}}]}}]
-        text_chars.update("WorkGameFunauto: in front")
+        text_chars.update("WorkGameFunauto: in frontDefaultAutopinned · tap Default for auto")
 
     ha_secs = [x for x in sections if not x["pc"]]
     pc_secs = [x for x in sections if x["pc"]]
@@ -1204,30 +1243,114 @@ def cmd_build(a):
                                     {"label": {"id": "mpl_hint", "text": "Add playlists in SmartDeck Editor on the PC",
                                                "text_font": "font_sm", "text_color": Raw(C_MUTED), "x": 710, "y": 172}},
                                     *pl_btns]}]
+    DESK_PC_GRID_H = 330            # two rows of PC buttons; more rows scroll inside the section
+    PC_NAV = 0 if desk else 1       # nav index of the PC screen (desk has no Home screen)
+
+    def jobs_card():
+        """Desk: the latest job updates (summary of the JobMail popup; tap = the full popup)."""
+        def row(k):
+            return {"obj": {"id": f"jc_r{k}", "hidden": True, "width": Raw("100%"), "height": 34, "bg_opa": "TRANSP",
+                            "border_width": 0, "pad_all": 0, "scrollable": False, "clickable": False,
+                            "text_color": Raw(C_TEXT),
+                            "widgets": [
+                                {"obj": {"id": f"jc_r{k}_dot", "align": "LEFT_MID", "width": 8, "height": 8, "radius": 4,
+                                         "bg_color": Raw(C_BAD), "bg_opa": "COVER", "border_width": 0, "pad_all": 0,
+                                         "clickable": False}},
+                                {"label": {"id": f"jc_r{k}_co", "text": "", "text_font": "font_sm", "align": "LEFT_MID",
+                                           "x": 18, "width": 150, "long_mode": "DOT"}},
+                                {"label": {"id": f"jc_r{k}_ro", "text": "", "text_font": "font_xs", "text_color": Raw(C_MUTED),
+                                           "align": "LEFT_MID", "x": 176, "width": 186, "long_mode": "DOT"}},
+                                {"obj": {"id": f"jc_r{k}_cat", "align": "RIGHT_MID", "width": 96, "height": 26, "radius": 13,
+                                         "bg_color": Raw("0x34D399"), "bg_opa": "COVER", "border_width": 0, "pad_all": 0,
+                                         "clickable": False,
+                                         "widgets": [{"label": {"id": f"jc_r{k}_cl", "text": "", "text_font": "font_xs",
+                                                                "align": "CENTER"}}]}}]}}
+        return {"button": {
+            "id": "jc_card", "styles": "glass_tile", "width": 520, "height": 268, "pad_all": 0, "pad_left": 20,
+            "pad_right": 18, "pad_top": 16, "pad_bottom": 14, "radius": 22, "scrollable": False,
+            "pressed": {"bg_color": mix("0xFFFFFF", BASE, 0.18), "bg_opa": "COVER"},
+            "on_click": [{"script.execute": "jm_open"}],
+            "widgets": [
+                {"label": {"text": glyph("briefcase"), "text_font": "icon_chip", "text_color": Raw("0x60A5FA"),
+                           "align": "TOP_LEFT", "x": 0, "y": 0}},
+                {"label": {"text": "Job updates", "text_font": "font_chip", "align": "TOP_LEFT", "x": 38, "y": 2}},
+                {"obj": {"id": "jc_badge", "hidden": True, "align": "TOP_LEFT", "x": 172, "y": 2, "height": 26,
+                         "width": "SIZE_CONTENT", "radius": 13, "bg_color": Raw(C_BAD), "bg_opa": "COVER", "border_width": 0,
+                         "pad_all": 0, "pad_left": 10, "pad_right": 10, "clickable": False, "scrollable": False,
+                         "widgets": [{"label": {"id": "jc_badge_lbl", "text": "", "text_font": "font_xs", "align": "CENTER",
+                                                "text_color": Raw("0xFFFFFF")}}]}},
+                {"label": {"id": "jc_sync", "text": "", "text_font": "font_xs", "text_color": Raw(C_MUTED),
+                           "align": "TOP_RIGHT", "y": 6}},
+                {"obj": {"align": "TOP_LEFT", "y": 42, "width": Raw("100%"), "height": 114, "bg_opa": "TRANSP",
+                         "border_width": 0, "pad_all": 0, "scrollable": False, "clickable": False,
+                         "layout": {"type": "FLEX", "flex_flow": "COLUMN", "flex_align_main": "START",
+                                    "flex_align_cross": "START", "pad_row": 6},
+                         "widgets": [row(k) for k in range(3)]}},
+                {"label": {"id": "jc_empty", "text": "No job updates yet", "text_font": "font_sm",
+                           "text_color": Raw(C_MUTED), "align": "TOP_LEFT", "y": 54}},
+                {"obj": {"align": "BOTTOM_MID", "y": -40, "width": Raw("100%"), "height": 1, "bg_color": Raw("0xFFFFFF"),
+                         "bg_opa": "12%", "border_width": 0, "pad_all": 0, "clickable": False}},
+                {"label": {"id": "jc_foot", "text": "", "text_font": "font_xs", "text_color": Raw(C_MUTED),
+                           "align": "BOTTOM_LEFT", "y": -14, "width": Raw("100%"), "long_mode": "DOT"}},
+                {"label": {"id": "jc_iv", "text": "", "text_font": "font_xs", "text_color": Raw("0x5EEAD4"),
+                           "align": "BOTTOM_LEFT", "y": 4, "width": Raw("100%"), "long_mode": "DOT"}},
+            ]}}
+
+    def desk_screen():
+        home = [w for sec in ha_secs for w in sec["widgets"]]
+        home_w = DESK_HOME_W if jobmail_on else 1224
+        grid = lambda gid, w, h, gap, kids: {"obj": {
+            "id": gid, "width": w, "height": h, "bg_opa": "TRANSP", "border_width": 0, "radius": 0, "pad_all": 0,
+            "scrollbar_mode": "OFF", "scroll_dir": "VER",
+            "layout": {"type": "FLEX", "flex_flow": "ROW_WRAP", "flex_align_main": "START", "flex_align_cross": "START",
+                       "pad_row": gap, "pad_column": gap},
+            "widgets": kids}}
+        return [
+            {"obj": {"id": "desk_pc", "x": 28, "y": 96, "width": 1224, "height": 400, "bg_opa": "TRANSP",
+                     "border_width": 0, "radius": 0, "pad_all": 0, "scrollable": False,
+                     "layout": {"type": "FLEX", "flex_flow": "COLUMN", "flex_align_main": "START",
+                                "flex_align_cross": "START", "pad_row": 12},
+                     "widgets": mode_bar + [grid("desk_pc_grid", 1224, DESK_PC_GRID_H, 18,
+                                                 pc_secs[0]["widgets"] if pc_secs else [])]}},
+            {"obj": {"id": "desk_home", "x": 28, "y": 512, "width": 1224, "height": 268, "bg_opa": "TRANSP",
+                     "border_width": 0, "radius": 0, "pad_all": 0, "scrollable": False,
+                     "layout": {"type": "FLEX", "flex_flow": "ROW", "flex_align_main": "START",
+                                "flex_align_cross": "START", "pad_column": 16},
+                     "widgets": ([jobs_card()] if jobmail_on else []) + [
+                         grid("desk_home_grid", home_w, 268, DESK_TILE_GAP, home or [
+                             {"label": {"text": "No Home Assistant devices yet - run:  python deckgen.py import ...",
+                                        "text_font": "font_sm", "text_color": Raw(C_MUTED)}}])]}},
+        ]
+
     lv_pages.append({
         "id": "page_main", "bg_color": Raw(BASE), "bg_opa": "COVER", "pad_all": 0, "scrollbar_mode": "OFF", "scrollable": False,
         "widgets": bg_layers() + [{"tileview": {
             "id": "main_tv", "x": 0, "y": 0, "width": 1280, "height": 800, "bg_opa": "TRANSP", "scrollbar_mode": "OFF",
             "on_value": [{"if": {"condition": {"lambda": "return lv_tileview_get_tile_active(id(main_tv)) == id(scr_pc);"},
-                                 "then": [{"script.execute": {"id": "nav_select", "page": 1}}],
+                                 "then": [{"script.execute": {"id": "nav_select", "page": PC_NAV}}],
                                  "else": ([{"if": {"condition": {"lambda": "return lv_tileview_get_tile_active(id(main_tv)) == id(scr_music);"},
-                                                   "then": [{"script.execute": {"id": "nav_select", "page": 2}}],
+                                                   "then": [{"script.execute": {"id": "nav_select", "page": PC_NAV + 1}}],
                                                    "else": [{"script.execute": {"id": "nav_select", "page": 0}}]}}]
                                           if music_on else [{"script.execute": {"id": "nav_select", "page": 0}}])}}],
-            "tiles": [   # first tile listed = shown at boot
+            "tiles": ([   # desk: one screen (+ Music to the right)
+                {"id": "scr_pc", "row": 0, "column": 0, "dir": "RIGHT" if music_on else "LEFT", "bg_opa": "TRANSP",
+                 "scrollbar_mode": "OFF", "widgets": desk_screen()},
+                *[dict(m, column=1) for m in music_tiles],
+            ] if desk else [   # first tile listed = shown at boot
                 {"id": "scr_pc", "row": 0, "column": 1, "dir": "HOR" if music_on else "LEFT", "bg_opa": "TRANSP", "scrollbar_mode": "OFF",
                  "widgets": screen(pc_secs, headers=len(pc_secs) > 1, top=mode_bar)},
                 {"id": "scr_ha", "row": 0, "column": 0, "dir": "RIGHT", "bg_opa": "TRANSP", "scrollbar_mode": "OFF",
                  "widgets": screen(ha_secs, headers=True)},
                 *music_tiles,
-            ]}}],
+            ])}}],
     })
-    nav_buttons = [("scr_ha", glyph("home"), "Home"), ("scr_pc", glyph("monitor"), "PC")] + \
+    nav_buttons = ([("scr_pc", glyph("monitor"), "PC")] if desk else
+                   [("scr_ha", glyph("home"), "Home"), ("scr_pc", glyph("monitor"), "PC")]) + \
                   ([("scr_music", glyph("music"), "Music")] if music_on else [])
     icon_glyphs.update(glyph(g) for g in ("home", "monitor"))
     if jobmail_on:
         icon_glyphs.update(glyph(g) for g in ("briefcase", "calendar-clock", "close"))
-    start_ha = str(cfg.get("start_page", "")).lower() in ("home", "ha", "home assistant") or not pc_secs
+    start_ha = not desk and (str(cfg.get("start_page", "")).lower() in ("home", "ha", "home assistant") or not pc_secs)
 
     # ------------------------------------------------------------------ media page
     if media:
@@ -1296,6 +1419,19 @@ def cmd_build(a):
              "internal": True, "on_value": [lbl_update("wx_temp_lbl", "return deck_number(x, \"°\");"),
                                             {"script.execute": "update_clock"}]},
         ]
+        wt = cfg.get("weather_today")
+        if wt and desk:
+            text_chars.update("HL·Rain%°mm")
+            fc = ("std::string hi = id(wxf_hi).state, lo = id(wxf_lo).state, rn = id(wxf_rain).state, mm = id(wxf_mm).state;\n"
+                  "std::string s;\n"
+                  "if (!deck_unavailable(hi) && !hi.empty()) s += \"H \" + deck_number(hi, \"°\");\n"
+                  "if (!deck_unavailable(lo) && !lo.empty()) s += (s.empty() ? \"\" : \" \\u00B7 \") + std::string(\"L \") + deck_number(lo, \"°\");\n"
+                  "if (!deck_unavailable(rn) && !rn.empty()) s += (s.empty() ? \"\" : \" \\u00B7 \") + std::string(\"Rain \") + deck_number(rn, \"%\");\n"
+                  "else if (!deck_unavailable(mm) && atof(mm.c_str()) > 0) s += (s.empty() ? \"\" : \" \\u00B7 \") + std::string(\"Rain \") + deck_number(mm, \" mm\");\n"
+                  "return s;")
+            for sid, attr in (("wxf_hi", "high"), ("wxf_lo", "low"), ("wxf_rain", "rain"), ("wxf_mm", "precip")):
+                text_sensors.append({"platform": "homeassistant", "id": sid, "entity_id": wt, "attribute": attr,
+                                     "internal": True, "on_value": [lbl_update("wx_fc_lbl", fc)]})
 
     # ------------------------------------------------------------------ nav bar (floating glass pill)
     nav_count = len(nav_buttons)
@@ -1322,7 +1458,32 @@ def cmd_build(a):
         return {"button" if clickable else "obj": o}
 
     chips, hidden_chips = [], []
-    if weather:
+    wx_box = None
+    if weather and desk:
+        icon_glyphs.add(chr(0xF0599))
+        wx_box = {"obj": {
+            "id": "wx_chip", "styles": "glass_chip", "height": 64, "width": "SIZE_CONTENT", "radius": 32,
+            "pad_left": 18, "pad_right": 22, "clickable": False, "scrollable": False,
+            "layout": {"type": "FLEX", "flex_flow": "ROW", "flex_align_main": "CENTER", "flex_align_cross": "CENTER",
+                       "flex_align_track": "CENTER", "pad_column": 14},
+            "widgets": [
+                {"label": {"id": "wx_icon", "text": chr(0xF0599), "text_font": "icon_tile", "text_color": Raw("0xFCD34D")}},
+                {"obj": {"width": "SIZE_CONTENT", "height": "SIZE_CONTENT", "bg_opa": "TRANSP", "border_width": 0,
+                         "pad_all": 0, "clickable": False, "scrollable": False,
+                         "layout": {"type": "FLEX", "flex_flow": "COLUMN", "flex_align_main": "CENTER",
+                                    "flex_align_cross": "START", "pad_row": 0},
+                         "widgets": [
+                             {"obj": {"width": "SIZE_CONTENT", "height": "SIZE_CONTENT", "bg_opa": "TRANSP", "border_width": 0,
+                                      "pad_all": 0, "clickable": False, "scrollable": False,
+                                      "layout": {"type": "FLEX", "flex_flow": "ROW", "flex_align_main": "START",
+                                                 "flex_align_cross": "END", "pad_column": 8},
+                                      "widgets": [
+                                          {"label": {"id": "wx_temp_lbl", "text": "--°", "text_font": "font_chip"}},
+                                          {"label": {"id": "wx_cond_lbl", "text": "", "text_font": "font_xs",
+                                                     "text_color": Raw(C_MUTED)}}]}},
+                             {"label": {"id": "wx_fc_lbl", "text": "", "text_font": "font_xs", "text_color": Raw(C_MUTED),
+                                        "hidden": not cfg.get("weather_today")}}]}}]}}
+    elif weather:
         hidden_chips.append(chip("wx_chip", [
             {"label": {"id": "wx_icon", "text": chr(0xF0599), "text_font": "icon_chip", "text_color": Raw("0xFCD34D")}},
             {"label": {"id": "wx_temp_lbl", "text": "--°", "text_font": "font_chip"}},
@@ -1356,6 +1517,10 @@ def cmd_build(a):
     pill.append({"label": {"text": glyph("chevron-down"), "text_font": "icon_chip", "text_color": Raw(C_MUTED), "pad_left": 4}})
     chips.append(chip("st_pill", pill, clickable=True, on_click=[{"script.execute": "shade_open"}]))
     chips[-1]["button"]["pad_left"], chips[-1]["button"]["pad_right"] = 20, 16
+    st_pill = chips.pop() if desk else None
+    if desk:               # no tabs on the desk: the nav buttons stay (scripts refer to them) but are never shown
+        for nw in nav_widgets:
+            nw["button"]["hidden"] = True
     chips += nav_widgets
 
     def glass_btn(bid, children, on_click, w, h, **extra):
@@ -1843,12 +2008,28 @@ def cmd_build(a):
                  "text_color": Raw(C_TEXT),
                  "border_width": 0, "radius": 0, "pad_left": 32, "pad_right": 32, "scrollbar_mode": "OFF",
                  "scrollable": False,
-                 "widgets": [
+                 "widgets": ([
+                     {"obj": {"align": "LEFT_MID", "width": "SIZE_CONTENT", "height": 56, "bg_opa": "TRANSP",
+                              "border_width": 0, "pad_all": 0, "scrollable": False,
+                              "layout": {"type": "FLEX", "flex_flow": "ROW", "flex_align_main": "START",
+                                         "flex_align_cross": "CENTER", "flex_align_track": "CENTER", "pad_column": 12},
+                              "widgets": [st_pill]}},
+                     {"label": {"id": "clock_lbl", "text": "--:--", "text_font": "font_clock", "align": "TOP_MID", "y": 4}},
+                     {"label": {"id": "greet_lbl", "text": "", "text_font": "font_xs", "hidden": True, "align": "TOP_MID"}},
+                     {"label": {"id": "date_lbl", "text": "", "text_font": "font_sm", "text_color": Raw(C_MUTED),
+                                "align": "TOP_MID", "y": 66}},
+                     *([{"obj": {"align": "RIGHT_MID", "width": "SIZE_CONTENT", "height": 64, "bg_opa": "TRANSP",
+                                 "border_width": 0, "pad_all": 0, "scrollable": False,
+                                 "layout": {"type": "FLEX", "flex_flow": "ROW", "flex_align_main": "END",
+                                            "flex_align_cross": "CENTER", "flex_align_track": "CENTER", "pad_column": 12},
+                                 "widgets": [wx_box]}}] if wx_box else []),
+                 ] if desk else [
                      {"label": {"id": "clock_lbl", "text": "--:--", "text_font": "font_clock", "align": "LEFT_MID"}},
                      {"label": {"id": "greet_lbl", "text": "", "text_font": "font_greet", "align": "LEFT_MID",
                                 "x": 196, "y": -14}},
                      {"label": {"id": "date_lbl", "text": "", "text_font": "font_sm", "text_color": Raw(C_MUTED),
                                 "align": "LEFT_MID", "x": 196, "y": 16}},
+                 ]) + [
                      {"obj": {"align": "RIGHT_MID", "width": "SIZE_CONTENT", "height": 56, "bg_opa": "TRANSP",
                               "border_width": 0, "pad_all": 0, "scrollable": False,
                               "layout": {"type": "FLEX", "flex_flow": "ROW", "flex_align_main": "END",
@@ -2253,6 +2434,30 @@ def cmd_build(a):
             "  lv_obj_set_hidden(id(jm_empty), !r.isNull() && r.size() > 0);\n"
             "  deck_set_text(id(jm_foot), std::string(jm[\"sy\"] | \"\"));\n"
             "  deck_set_text(id(jm_tot), std::string(jm[\"c\"] | \"\"));\n"
+            + ("  {   // desk card: latest 3, new count, totals, next interview\n"
+               "    lv_obj_t *jr[3] = {id(jc_r0), id(jc_r1), id(jc_r2)}, *jd[3] = {id(jc_r0_dot), id(jc_r1_dot), id(jc_r2_dot)};\n"
+               "    lv_obj_t *jco[3] = {id(jc_r0_co), id(jc_r1_co), id(jc_r2_co)}, *jro[3] = {id(jc_r0_ro), id(jc_r1_ro), id(jc_r2_ro)};\n"
+               "    lv_obj_t *jca[3] = {id(jc_r0_cat), id(jc_r1_cat), id(jc_r2_cat)}, *jcl[3] = {id(jc_r0_cl), id(jc_r1_cl), id(jc_r2_cl)};\n"
+               "    for (int k = 0; k < 3; k++) {\n"
+               "      if (r.isNull() || k >= (int) r.size()) { lv_obj_set_hidden(jr[k], true); continue; }\n"
+               "      JsonArray x = r[k].as<JsonArray>();\n"
+               "      int c = x[2] | 1; if (c < 0 || c > 2) c = 1;\n"
+               "      deck_set_text(jco[k], deck_bidi(std::string(x[0] | \"\")));\n"
+               "      deck_set_text(jro[k], deck_bidi(std::string(x[1] | \"\")));\n"
+               "      deck_set_text(jcl[k], cn[c]);\n"
+               "      lv_obj_set_style_bg_color(jca[k], lv_color_hex(cb[c]), 0);\n"
+               "      lv_obj_set_style_text_color(jcl[k], lv_color_hex(cf[c]), 0);\n"
+               "      lv_obj_set_style_bg_opa(jd[k], (x[4] | 0) ? LV_OPA_COVER : LV_OPA_TRANSP, 0);\n"
+               "      lv_obj_set_hidden(jr[k], false);\n"
+               "    }\n"
+               "    lv_obj_set_hidden(id(jc_empty), !r.isNull() && r.size() > 0);\n"
+               "    int nn2 = jm[\"n\"] | 0;\n"
+               "    lv_obj_set_hidden(id(jc_badge), nn2 <= 0);\n"
+               "    deck_set_text(id(jc_badge_lbl), str_sprintf(\"%d new\", nn2));\n"
+               "    deck_set_text(id(jc_sync), !e.empty() ? e : std::string(jm[\"sy\"] | \"\"));\n"
+               "    deck_set_text(id(jc_foot), std::string(jm[\"c\"] | \"\"));\n"
+               "    deck_set_text(id(jc_iv), iv.empty() ? std::string() : \"Next interview: \" + deck_bidi(iv));\n"
+               "  }\n" if desk else "") +
             " }\n"
             "}\n") if jobmail_on else ""
         widget_vals += (
@@ -2306,11 +2511,20 @@ def cmd_build(a):
             "  if (!md.isNull()) {\n"
             "    int a = md[\"a\"] | 0; JsonArray mn = md[\"n\"].as<JsonArray>();\n"
             "    lv_obj_t *mb[3] = {id(md_0), id(md_1), id(md_2)}; lv_obj_t *ml[3] = {id(md_0_lbl), id(md_1_lbl), id(md_2_lbl)};\n"
-            "    for (int k = 0; k < 3; k++) {\n"
-            "      lv_obj_set_state(mb[k], LV_STATE_CHECKED, k == a);\n"
-            "      if (!mn.isNull() && k < (int) mn.size()) deck_set_text(ml[k], std::string(mn[k] | \"\"));\n"
-            "    }\n"
-            "    deck_set_text(id(md_why), std::string(md[\"w\"] | \"\"));\n"
+            + ("    bool pin = (md[\"p\"] | 0) != 0; (void) ml;   // desk: Default / Work / Game\n"
+               "    std::string name = (!mn.isNull() && a < (int) mn.size()) ? std::string(mn[a] | \"\") : std::string(a == 1 ? \"Game\" : \"Work\");\n"
+               "    std::string w = md[\"w\"] | \"\"; if (w.rfind(\"auto: \", 0) == 0) w = w.substr(6);\n"
+               "    lv_obj_set_state(mb[0], LV_STATE_CHECKED, !pin);\n"
+               "    lv_obj_set_state(mb[1], LV_STATE_CHECKED, pin && a == 0);\n"
+               "    lv_obj_set_state(mb[2], LV_STATE_CHECKED, pin && a == 1);\n"
+               "    deck_set_text(id(md_why), pin ? name + \" pinned \\u00B7 tap Default for auto\"\n"
+               "                                   : \"Auto \\u00B7 \" + name + (w.empty() ? std::string() : \" \\u00B7 \" + w));\n"
+               if desk else
+               "    for (int k = 0; k < 3; k++) {\n"
+               "      lv_obj_set_state(mb[k], LV_STATE_CHECKED, k == a);\n"
+               "      if (!mn.isNull() && k < (int) mn.size()) deck_set_text(ml[k], std::string(mn[k] | \"\"));\n"
+               "    }\n"
+               "    deck_set_text(id(md_why), std::string(md[\"w\"] | \"\"));\n") +
             "  }\n"
             "}\n")
         apply_layout = decl + (
@@ -2358,7 +2572,8 @@ def cmd_build(a):
             "if (cols < 2 || cols > 8) cols = 6;\n"
             "if (rows < 1 || rows > 4) rows = 3;\n"
             "if (isz < 0 || isz > 2) isz = 1;\n"
-            "int gw = (1224 - (cols - 1) * 18) / cols, gh = (600 - (rows - 1) * 18) / rows;\n"
+            + (f"int vr = rows < 2 ? rows : 2, gw = (1224 - (cols - 1) * 18) / cols, gh = ({DESK_PC_GRID_H} - (vr - 1) * 18) / vr;\n"
+               if desk else "int gw = (1224 - (cols - 1) * 18) / cols, gh = (600 - (rows - 1) * 18) / rows;\n") +
             "static const int CHIP[3] = {60, 76, 100};\n"
             "bool small_name = gh < 150 || gw < 170;   // short or narrow tiles: smaller name text\n"
             "int name_h = small_name ? 24 : 30;\n"
@@ -2768,7 +2983,7 @@ def cmd_build(a):
                         *([{"lvgl.tileview.select": {"id": "main_tv", "tile_id": "scr_ha", "animated": False}}] if start_ha else []),
                         {"light.turn_on": {"id": "backlight", "brightness": Lambda("return id(screen_bri) / 100.0f;")}},
                         {"script.execute": "screen_labels"},
-                        {"script.execute": {"id": "nav_select", "page": 0 if start_ha else 1}},
+                        {"script.execute": {"id": "nav_select", "page": 0 if start_ha else PC_NAV}},
                         # no Wi-Fi 40 s after boot -> open the Wi-Fi screen
                         {"delay": "40s"},
                         {"if": {"condition": {"not": {"wifi.connected": {}}}, "then": [{"script.execute": "wifi_setup_open"}]}}]}]},
@@ -2836,7 +3051,12 @@ def cmd_build(a):
                 {"if": {"condition": {"lambda": "return !lv_obj_has_flag(id(idle_clk), LV_OBJ_FLAG_HIDDEN);"},
                         "then": [{"script.execute": "idle_fill"}]}},
                 lbl_update("clock_lbl", "return id(ha_time).now().strftime(\"%H:%M\");"),
-                lbl_update("date_lbl", "return id(ha_time).now().strftime(\"%a %d %b\")"
+                lbl_update("date_lbl", ("int h = id(ha_time).now().hour;\n"
+                                        "const char *g = h < 5 ? \"Good night\" : h < 12 ? \"Good morning\" : h < 18 ? \"Good afternoon\" : h < 22 ? \"Good evening\" : \"Good night\";\n"
+                                        "return id(ha_time).now().strftime(\"%A %d %B\") + std::string(\" \\u00B7 \") + std::string(g)"
+                                        + (f" + std::string({cstr(', ' + cfg['greeting_name'])})" if cfg.get("greeting_name") else "") + ";")
+                           if desk else
+                           "return id(ha_time).now().strftime(\"%a %d %b\")"
                            + (" + std::string(\" \\u00B7 \") + lv_label_get_text(id(wx_temp_lbl))" if weather else "") + ";"),
                 lbl_update("greet_lbl", "int h = id(ha_time).now().hour;\n"
                            "const char *g = h < 5 ? \"Good night\" : h < 12 ? \"Good morning\" : h < 18 ? \"Good afternoon\" : h < 22 ? \"Good evening\" : \"Good night\";\n"
@@ -2853,7 +3073,7 @@ def cmd_build(a):
             {"id": "go_home", "then": [
                 {"lambda": "for (auto *o : {" + ", ".join(f"id({x})" for x in popup_ids) + "}) lv_obj_set_hidden(o, true);"},
                 {"lvgl.tileview.select": {"id": "main_tv", "tile_id": "scr_ha" if start_ha else "scr_pc", "animated": True}},
-                {"script.execute": {"id": "nav_select", "page": 0 if start_ha else 1}}]},
+                {"script.execute": {"id": "nav_select", "page": 0 if start_ha else PC_NAV}}]},
             *(pc_scripts() if pc_dynamic else []),
             *shade_scripts,
             *phase2_scripts,

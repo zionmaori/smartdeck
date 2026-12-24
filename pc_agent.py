@@ -174,7 +174,9 @@ DEFAULT_MODES = [
 ]
 GAME_PATHS = ("\\steamapps\\", "\\epic games\\", "\\riot games\\", "\\xboxgames\\", "\\gog galaxy\\games\\",
               "\\ea games\\", "\\ubisoft game launcher\\games\\")
-_mode = {"i": 0, "why": "", "exe": ""}            # active mode, why it's active, last app in front
+_mode = {"i": 0, "why": "", "exe": "", "pin": None, "auto": 0, "auto_why": ""}
+# i = active mode, why = why it's active, exe = last app in front; pin = mode picked on the panel (None = Default:
+# follow the app in front), auto/auto_why = what the app in front asks for (applied again when you tap Default)
 
 
 def layout_modes(d: dict) -> list:
@@ -240,8 +242,21 @@ def _pretty_app(exe: str, path: str) -> str:
     return APP_NAMES.get(exe) or (exe[:-4] if exe.endswith(".exe") else exe).capitalize()
 
 
+def pin_mode(pin):
+    """Panel mode bar: None = Default (switch by the app in front), 0 = Work, 1 = Game (stay until Default)."""
+    global _np_ver
+    with _np_lock:
+        _mode["pin"] = None if pin is None else max(0, min(len(DEFAULT_MODES) - 1, int(pin)))
+        _np_ver += 1
+    if pin is None:
+        set_mode(_mode["auto"], _mode["auto_why"])
+    else:
+        set_mode(int(pin), "panel")
+
+
 def _mode_thread():
-    """Once a second: which app is in front? Switch mode when it belongs to one (games: by install folder)."""
+    """Once a second: which app is in front? Switch mode when it belongs to one (games: by install folder),
+    unless a mode is pinned on the panel."""
     while True:
         try:
             exe, path = _fg_exe()
@@ -252,7 +267,9 @@ def _mode_thread():
                 if hit is None and any(g in path for g in GAME_PATHS):
                     hit = 1
                 if hit is not None:
-                    set_mode(hit, _pretty_app(exe, path))
+                    _mode["auto"], _mode["auto_why"] = hit, _pretty_app(exe, path)
+                    if _mode["pin"] is None:
+                        set_mode(hit, _mode["auto_why"])
         except Exception:
             pass
         time.sleep(1)
@@ -1136,6 +1153,7 @@ class Handler(BaseHTTPRequestHandler):
                 out["air"] = dict(_air)
                 out["sbr"] = sound_state()
                 out["md"] = {"n": [m["name"] for m in layout_modes(load_layout())], "a": _mode["i"],
+                             "p": int(_mode["pin"] is not None),
                              "w": ("auto: " + _mode["why"] + " in front") if _mode["why"] and _mode["why"] != "panel" else ""}
             if v_ok and m_ok:
                 self.send_response(204)
@@ -1194,7 +1212,8 @@ class Handler(BaseHTTPRequestHandler):
             if not self._panel_ok():
                 return self._reply(401, {"ok": False, "error": "bad token"})
             try:
-                set_mode(int(path.rsplit("/", 1)[1]), "panel")
+                arg = path.rsplit("/", 1)[1]
+                pin_mode(None if arg == "auto" else int(arg))    # /mode/auto = Default
             except ValueError:
                 return self._reply(404, {"ok": False})
             return self._reply(200, {"ok": True})

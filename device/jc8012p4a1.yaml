@@ -86,6 +86,7 @@ output:
   - platform: ledc
     pin: GPIO23
     id: backlight_pwm
+    frequency: 20000Hz   # same as espcontrol's profile for this board (default 1 kHz; above hearing range)
 
 light:
   - platform: monochromatic

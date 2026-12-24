@@ -17,6 +17,8 @@ music: true            # Music screen: now playing on the PC + playlist tiles (e
 greeting_name: Alex    # "Good morning, Alex" in the header (remove for no name)
 start_page: PC
 weather: weather.forecast_home
+weather_today: sensor.today_forecast   # optional: today's high / low / rain under the weather (HA template, see README)
+layout: desk           # desk = one screen: PC buttons on top, Job updates + Home below (default); tabs = older Home | PC | Music screens
 
 pc:
   host: 192.168.1.50   # your PC's LAN IP - reserve it in your router

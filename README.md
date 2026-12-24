@@ -75,6 +75,49 @@ python deckgen.py preview                      # mockups of each page in preview
 The import rewrites `pages`, `weather` and `media` in `deck.yaml`. Pages marked `keep: true`, like the PC page, are
 left alone. Rebuild and reflash after any change to `deck.yaml`.
 
+## The main screen
+
+`layout: desk` (the default) puts everything on one screen, with no tabs:
+
+- **Top bar:** status (Wi-Fi, Home Assistant, PC, job updates) on the left, the clock in the middle with the date and a
+  greeting, and the weather on the right. Tap the status pill for the details shade.
+- **PC section:** the PC agent's buttons, two rows (more rows scroll). **Default** follows the app in front of you
+  (Work while you code, Game while you play); **Work** and **Game** pin that set until you tap Default again. The
+  switch button on the right appears once the panel finds two or more computers.
+- **Bottom:** the latest Job updates (tap for the full list) and your Home Assistant devices, three per row (a device
+  that is on several pages shows once). Swipe left for the Music screen.
+
+`layout: tabs` brings back the older Home | PC | Music screens.
+
+**Today's forecast** under the weather needs a Home Assistant template sensor (Home Assistant removed the forecast
+attribute from weather entities). Add this to `configuration.yaml` (or a package), restart Home Assistant, then set
+`weather_today: sensor.today_forecast` in `deck.yaml`:
+
+```yaml
+template:
+  - trigger:
+      - trigger: time_pattern
+        minutes: /30
+      - trigger: homeassistant
+        event: start
+    action:
+      - action: weather.get_forecasts
+        target:
+          entity_id: weather.forecast_home
+        data:
+          type: daily
+        response_variable: fc
+    sensor:
+      - name: Today forecast
+        unique_id: smartdeck_today_forecast
+        state: "{{ fc['weather.forecast_home'].forecast[0].condition }}"
+        attributes:
+          high: "{{ fc['weather.forecast_home'].forecast[0].temperature }}"
+          low: "{{ fc['weather.forecast_home'].forecast[0].templow }}"
+          rain: "{{ fc['weather.forecast_home'].forecast[0].precipitation_probability | default('') }}"   # % chance (if your weather has it)
+          precip: "{{ fc['weather.forecast_home'].forecast[0].precipitation | default('') }}"            # mm (Met.no gives this one)
+```
+
 ## The PC agent
 
 `pc_agent.py` is a small HTTP server on your computer (port 8765) that the panel talks to directly, not through Home
