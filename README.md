@@ -121,23 +121,30 @@ template:
 
 ## Hezi, the desk buddy
 
-When nobody touches the panel for a while (`idle: clock_after`), Hezi takes over the screen with a big clock, what he thinks, and why:
+When nobody touches the panel for a while (`idle: clock_after`), Hezi takes over the screen: ribbons of light with a simple face, a big clock, what he thinks, and why.
 
-| Mood | When |
+| Colour and face | When |
 | --- | --- |
-| Good morning, with today's plan | first unlock (or logon) between 05:00 and 12:00, once a day; comes forward by itself for 2 minutes |
-| Bow tie | an interview starts within 30 minutes |
-| Asleep | the PC is locked or off |
-| Party | a new interview invite came in |
-| Sweating | CPU 85%+ or GPU 82°+ |
-| Tired | 2 hours at the PC without a 5 minute break, or after midnight |
-| Worried | a door lock is open between 23:00 and 06:00 |
-| Headphones | music is playing |
-| Calm | everything else |
+| Yellow, smiling (blinks, winks, dances now and then) | all is calm |
+| Yellow, big smile, today's plan | first unlock (or logon) between 05:00 and 12:00, once a day; comes forward by itself for 2 minutes |
+| Blue, focused | an interview starts within 30 minutes |
+| Lavender, small, eyes shut | the PC is locked or off |
+| Yellow and green, big smile | a new interview invite came in |
+| Yellow and pink, singing and dancing | music is playing |
+| Orange, wobbly mouth | CPU 85%+ or GPU 82°+ |
+| Dim yellow, half-closed eyes | 2 hours at the PC without a 5 minute break, or after midnight |
+| Red, angry | Wi-Fi, Home Assistant or the PC is lost, JobMail needs you, or a door lock is open between 23:00 and 06:00 |
 
-Today's plan is the interviews and calendar events JobMail knows about. See what he would say with `python pc_agent.py --buddy`.
-To rename him or switch him off set `idle: {buddy: Hezi}` in `deck.yaml` (`off` = plain clock) and flash again.
-Sentences and rules live in `hezi_state()` in `pc_agent.py`, so changing them only needs an agent restart, no flash.
+A PC that stops answering without being locked first turns him red for 30 minutes, then he goes to sleep.
+
+**Voice.** Open the editor (http://localhost:8765/edit), pick an output under "Hezi's voice" and press Test. He speaks only on that output, whatever Windows is
+using; if it isn't connected he stays silent. He says good morning, announces an interview 15 minutes ahead, a new invite and a lost Home Assistant connection.
+He keeps quiet during calls and interviews, while the PC is locked, and from 23:00 to 07:00 (except the good morning). The speaker button on his screen mutes him.
+Hebrew events are read out only if a Hebrew voice is installed (Windows: Settings > Time & language > Speech > Add voices).
+
+In `deck.yaml`, `idle: {buddy: Hezi}` renames him (`off` = plain clock) and `buddy_motion: off` stops the movement; flash again after changing them.
+`python pc_agent.py --buddy` shows today's good morning, `--say "text"` tests the voice. His sentences and rules live in `hezi_state()` in `pc_agent.py`
+(agent restart, no flash); how he looks is `deck_buddy.h`.
 
 ## Updating the panel
 

@@ -959,6 +959,8 @@ def hezi_state(now: float, f: dict) -> dict:
         mood, say = HZ_IV, "Shh. Interview in progress."
     elif f.get("locked_at"):
         mood, say = HZ_SLEEP, "Zzz... wake me when you're back."
+    elif f.get("err"):
+        mood, say = 9, f["err"][:80]
     elif f.get("new_iv") is not None and f["new_iv"] < 1800:
         mood, say = HZ_HAPPY, "You got an interview invite!"
     elif hot:
@@ -985,7 +987,7 @@ def hezi_state(now: float, f: dict) -> dict:
     return {"m": mood, "s": say, "w": [[HZ_BAD if hot else HZ_DIM if f.get("locked_at") else HZ_OK, "PC", pc], second]}
 
 
-HZ_MORNING = 8                                       # greeting: the panel shows it at once, not only when idle
+HZ_MORNING, HZ_ALERT = 8, 9                          # 8 greeting: the panel shows it at once, not only when idle; 9 red
 HZ_FILE = HERE / "buddy.json"                        # {"greeted": "2026-12-28"}: one greeting a day
 
 
@@ -1021,15 +1023,219 @@ def hezi_morning(now: float, agenda: list, jobs: int, name: str = "") -> dict:
     return {"m": HZ_MORNING, "s": say, "w": rows, "g": int(time.strftime("%j", time.localtime(now)))}
 
 
+def _hz_store(**kw) -> dict:
+    try:
+        d = json.loads(HZ_FILE.read_text(encoding="utf-8"))
+        d = d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        d = {}
+    if kw:
+        d.update(kw)
+        HZ_FILE.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    return d
+
+
 def _greeted_today(mark: bool = False) -> bool:
     today = time.strftime("%Y-%m-%d")
     if mark:
-        HZ_FILE.write_text(json.dumps({"greeted": today}), encoding="utf-8")
+        _hz_store(greeted=today)
         return True
+    return _hz_store().get("greeted") == today
+
+
+# ---- his voice: made on this computer (Windows / macOS voices), played on ONE chosen output, never on another one
+_say_lock = threading.Lock()
+_say = {"k": 0, "t": 0, "seen": threading.Event()}
+_panel_ha = {"ok": True, "since": 0.0, "seen": 0.0}      # what the panel says about its Home Assistant connection
+HEB = re.compile(r"[\u0590-\u05FF](?:[\u0590-\u05FF\s\"'\u05F3\u05F4-]*[\u0590-\u05FF])?")
+
+
+def voice_cfg(**kw) -> dict:
+    v = {"out": "", "vol": 70, "mute": False, **(_hz_store().get("voice") or {})}
+    if kw:
+        v.update(kw)
+        _hz_store(voice=v)
+    return v
+
+
+def _self_run(*args, timeout=60):
+    """Audio runs in a short-lived copy of this script: it always sees the current device list (Bluetooth comes and
+    goes) and can't disturb the soundboard."""
+    return subprocess.run([sys.executable, str(Path(__file__).resolve()), *args], capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", timeout=timeout, env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+                          creationflags=0x08000000 if IS_WIN else 0)
+
+
+def _outputs() -> list:
+    """[(index, name)] of this computer's outputs, full names (WASAPI on Windows)."""
+    import sounddevice as sd
+    apis = [i for i, a in enumerate(sd.query_hostapis()) if not IS_WIN or "WASAPI" in a["name"]]
+    return [(i, d["name"]) for i, d in enumerate(sd.query_devices()) if d["max_output_channels"] > 0 and d["hostapi"] in apis]
+
+
+def list_outputs() -> list:
     try:
-        return json.loads(HZ_FILE.read_text(encoding="utf-8")).get("greeted") == today
-    except (OSError, ValueError):
+        return json.loads(_self_run("--outputs", timeout=20).stdout.strip().splitlines()[-1])
+    except (IndexError, ValueError, OSError, subprocess.SubprocessError):
+        return []
+
+
+def play_on_output(name: str, wav: str, gain: float) -> int:
+    """Play a 16-bit wav on the output called name. 3 = that output isn't connected (then nothing plays anywhere)."""
+    import wave
+    import numpy as np
+    import sounddevice as sd
+    dev = next((i for i, n in _outputs() if n == name), None)
+    if dev is None:
+        return 3
+    with wave.open(wav, "rb") as w:
+        rate, ch = w.getframerate(), w.getnchannels()
+        x = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).reshape(-1, ch)[:, 0].astype("float32") / 32768
+    info = sd.query_devices(dev)
+    to, out_ch = int(info["default_samplerate"]), min(2, info["max_output_channels"])
+    n = int(len(x) * to / rate)
+    x = np.interp(np.arange(n) * rate / to, np.arange(len(x)), x) if n else x
+    # 0.8 s of near-silence first: Bluetooth speakers swallow the start while they wake up
+    lead = np.random.default_rng(1).normal(0, 1e-4, int(to * 0.8))
+    x = np.concatenate([lead, x * max(0.0, min(1.0, gain)), np.zeros(int(to * 0.4))]).astype("float32")
+    with sd.OutputStream(device=dev, samplerate=to, channels=out_ch, dtype="float32") as st:
+        st.write(np.ascontiguousarray(np.repeat(x[:, None], out_ch, axis=1)))
+    return 0
+
+
+# SAPI through PowerShell: works with the classic and the newer Windows voices (Hebrew "Asaf" is one of the newer ones)
+_PS_SAY = r"""
+$ErrorActionPreference='Stop'
+$all=@()
+foreach($id in 'HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Speech_OneCore\Voices','HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Speech\Voices'){
+  try{ $c=New-Object -ComObject SAPI.SpObjectTokenCategory; $c.SetId($id,$false); foreach($t in $c.EnumerateTokens()){ $all+=$t } }catch{}
+}
+function Lang($t){ try{ $t.GetAttribute('Language') }catch{ '' } }
+$tok=$all | Where-Object { (Lang $_) -match $env:HZ_LANG } | Select-Object -First 1
+if(-not $tok){ Write-Output 'novoice'; exit 0 }
+if(-not $env:HZ_WAV){ Write-Output ('voice '+$tok.GetDescription()); exit 0 }
+$f=New-Object -ComObject SAPI.SpFileStream; $f.Format.Type=22
+$f.Open($env:HZ_WAV,3,$false)
+$v=New-Object -ComObject SAPI.SpVoice; $v.Voice=$tok; $v.AudioOutputStream=$f
+[void]$v.Speak($env:HZ_TEXT,16)
+$f.Close(); Write-Output 'ok'
+"""
+
+
+def _tts(text: str, heb: bool, wav: str) -> bool:
+    """One language -> wav file (22 kHz, 16 bit, mono). wav "" = only check that there is a voice."""
+    if IS_WIN:
+        import base64
+        env = {**os.environ, "HZ_TEXT": text, "HZ_WAV": wav, "HZ_LANG": "(^|;)40d" if heb else "(^|;)(409|809)"}
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand",
+                            base64.b64encode(_PS_SAY.encode("utf-16-le")).decode()], capture_output=True, text=True,
+                           errors="replace", timeout=40, env=env, creationflags=0x08000000)
+        out = r.stdout.strip()
+        if r.returncode or not out:
+            raise RuntimeError("Windows voice: " + (r.stderr.strip()[:200] or "no answer"))
+        return not out.endswith("novoice")
+    if IS_MAC:
+        if heb and "he_IL" not in subprocess.run(["say", "-v", "?"], capture_output=True, text=True).stdout:
+            return False
+        if wav:
+            subprocess.run(["say", *(["-v", "Carmit"] if heb else []), "-o", wav, "--data-format=LEI16@22050", "--", text], check=True, timeout=40)
+        return True
+    raise RuntimeError("no voice on this system")
+
+
+def _speech_parts(text: str) -> list:
+    """Split into [(is_hebrew, text)] so every language gets its own voice."""
+    out, i = [], 0
+    for m in HEB.finditer(text):
+        out += [(False, text[i:m.start()]), (True, m.group())]
+        i = m.end()
+    return [(h, t.strip()) for h, t in out + [(False, text[i:])] if re.search(r"\w", t)]
+
+
+def _make_speech(text: str, wav: str) -> float:
+    import tempfile
+    import wave
+    data = b""
+    with tempfile.TemporaryDirectory() as d:
+        for i, (heb, part) in enumerate(_speech_parts(text)):
+            f = str(Path(d) / f"{i}.wav")
+            if not _tts(part, heb, f):
+                if not heb:
+                    raise RuntimeError("no English voice installed in Windows")
+                if not _tts("an event in Hebrew", False, f):
+                    continue
+            with wave.open(f, "rb") as w:
+                data += w.readframes(w.getnframes())
+    with wave.open(wav, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(22050)
+        w.writeframes(data)
+    return len(data) / 2 / 22050
+
+
+def say(text: str) -> str:
+    """Speak on the chosen output; "" when it worked, else why not. The panel's mouth moves along."""
+    global _np_ver
+    import tempfile
+    v = voice_cfg()
+    if not v["out"]:
+        return "choose an output first"
+    with _say_lock:
+        if v["out"] not in list_outputs():
+            return f"{v['out']} isn't connected"
+        wav = str(Path(tempfile.gettempdir()) / "smartdeck_buddy.wav")
+        try:
+            secs = _make_speech(text, wav)
+            with _np_lock:
+                _say["seen"].clear()
+                _say.update(k=_say["k"] % 9999 + 1, t=int(secs * 1000))
+                _np_ver += 1
+            _say["seen"].wait(5)                          # start together with the panel (it asks every 4 s)
+            r = _self_run("--play-on", v["out"], "--wav", wav, "--gain", str(v["vol"] / 100), timeout=secs + 30)
+            if r.returncode:
+                return f"{v['out']} isn't connected" if r.returncode == 3 else (r.stderr.strip().splitlines() or ["playing failed"])[-1][:200]
+            return ""
+        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as e:
+            return str(e)[:200]
+        finally:
+            with _np_lock:
+                _say["t"] = 0
+
+
+def may_speak(kind: str, hour: int, f: dict) -> bool:
+    """f: out, mute, locked, on_air (mic in use by a call), interview (one is going on)."""
+    if not f["out"] or f["mute"] or f["locked"] or f["on_air"] or f["interview"]:
         return False
+    return kind == "morning" or 7 <= hour < 23
+
+
+def hezi_spoken(x: dict) -> str:
+    """The good morning screen as something to say."""
+    out = [x["s"]]
+    for _, k, v in x["w"]:
+        if k == "Jobs":
+            out.append(f"{v}." if v == "Nothing new" else f"{v.replace('new update', 'new job update')}.") if v != "Nothing new" else None
+        elif k == "Later":
+            out.append(v + ".")
+        else:
+            out.append(f"{'All day' if k == 'All day' else 'At ' + k}: {v}.")
+    return " ".join(out)
+
+
+def voice_state() -> int:
+    v = voice_cfg()
+    return 0 if not v["out"] else 2 if v["mute"] else 1
+
+
+def _say_later(kind: str, text: str, locked: bool, ivt):
+    now = time.time()
+    v = voice_cfg()
+    if may_speak(kind, time.localtime(now).tm_hour, {**v, "locked": locked, "on_air": bool(_air.get("on")),
+                                                     "interview": bool(ivt) and 0 <= now - ivt < 3600}):
+        def run():
+            err = say(text)
+            if err:
+                print("[deck] voice:", err, flush=True)
+        threading.Thread(target=run, daemon=True).start()
 
 
 def _input_idle() -> float:
@@ -1056,6 +1262,7 @@ def _hezi_thread():
     except ImportError:
         psutil = None
     cpu, locked_at, start, invites, invite_at, sent = [], None, time.time(), None, None, 0.0
+    said_iv, said_ha, said_inv = None, False, None
     born, greet_until, away, back = time.time(), 0.0, True, False      # starting with Windows counts as coming back
     while True:
         time.sleep(2)
@@ -1077,7 +1284,7 @@ def _hezi_thread():
                 invite_at = None                          # you've seen it
             cur = hezi_state(now, {
                 "cpu": round(sum(cpu) / len(cpu)) if cpu else -1, "ram": round(psutil.virtual_memory().percent) if psutil else -1,
-                "gpu_t": st.get("t", -1), "locked_at": locked_at, "streak": now - start, "ivt": jm.get("ivt"), "ivc": jm.get("ivc"),
+                "gpu_t": st.get("t", -1), "locked_at": locked_at, "streak": now - start, "err": jm.get("e", ""), "ivt": jm.get("ivt"), "ivc": jm.get("ivc"),
                 "new_iv": now - invite_at if invite_at else None, "jobs": jm.get("n", 0),
                 "music": np_.get("t", "") if np_.get("s") == "playing" else ""})
             # first unlock (or logon) of the morning: say good morning with today's plan, once a day
@@ -1091,12 +1298,29 @@ def _hezi_thread():
                 if not _greeted_today():
                     _greeted_today(mark=True)
                     greet_until = now + 150
+                    cfg = _cache.get("cfg") or {}
+                    _say_later("morning", hezi_spoken(hezi_morning(now, hezi_agenda(now, _jm_raw), jm.get("n", 0),
+                                                                   str(cfg.get("greeting_name") or ""))), False, jm.get("ivt"))
             if now < greet_until and not locked_at:
                 cfg = _cache.get("cfg") or {}
                 cur = hezi_morning(now, hezi_agenda(now, _jm_raw), jm.get("n", 0), str(cfg.get("greeting_name") or ""))
+            # the few other things worth saying out loud, once each
+            ivt = jm.get("ivt")
+            if ivt and 0 < ivt - now <= 900 and said_iv != ivt:
+                said_iv = ivt
+                _say_later("interview", f"Your interview with {jm.get('ivc') or 'the company'} starts in {_dur(ivt - now + 59).replace('min', 'minutes')}. "
+                                        "You've got this!", bool(locked_at), ivt)
+            if invite_at and invite_at != said_inv:
+                said_inv = invite_at
+                _say_later("invite", "Good news! You got an interview invite.", bool(locked_at), ivt)
+            lost = not _panel_ha["ok"] and now - _panel_ha["since"] > 60 and now - _panel_ha["seen"] < 30
+            if lost and not said_ha:
+                _say_later("lost", "I lost Home Assistant. I'm trying to reconnect.", bool(locked_at), ivt)
+            said_ha = lost or (said_ha and not _panel_ha["ok"])
+            cur["v"] = voice_state()
             with _np_lock:
                 # a new mood or sentence goes out at once; changing numbers at most once a minute (weak Wi-Fi link)
-                if cur != _hz and ((cur["m"], cur["s"]) != (_hz.get("m"), _hz.get("s")) or time.monotonic() - sent >= 60):
+                if cur != _hz and ((cur["m"], cur["s"], cur["v"]) != (_hz.get("m"), _hz.get("s"), _hz.get("v")) or time.monotonic() - sent >= 60):
                     _hz.clear(); _hz.update(cur); _np_ver += 1
                     sent = time.monotonic()
         except Exception as e:  # noqa: BLE001
@@ -1348,6 +1572,9 @@ class Handler(BaseHTTPRequestHandler):
                 global _panel_ip
                 _panel_ip = self.client_address[0].removeprefix("::ffff:")
             q = dict(x.split("=", 1) for x in query.split("&") if "=" in x)
+            if "h" in q:                                        # the panel's own Home Assistant connection
+                ha = q["h"] == "1"
+                _panel_ha.update(seen=time.time(), **({} if ha == _panel_ha["ok"] else {"ok": ha, "since": time.time()}))
             v_ok = q.get("v", "") == str(layout_v(load_layout()))
             if "m" not in q:                                    # firmware without the Music screen
                 if v_ok:
@@ -1362,7 +1589,7 @@ class Handler(BaseHTTPRequestHandler):
                     out["jm"] = dict(_jm)
                 out["air"] = dict(_air)
                 if _hz:
-                    out["hz"] = dict(_hz)
+                    out["hz"] = {**_hz, "k": _say["k"], **({"t": _say["t"]} if _say["t"] else {})}
                 if _upd["ask"]:                                 # deckgen.py flash: show the update screen (once)
                     out["up"] = 1
                 out["sbr"] = sound_state()
@@ -1376,6 +1603,8 @@ class Handler(BaseHTTPRequestHandler):
             if not v_ok:
                 out.update(panel_layout())                      # tiles/theme/playlists only when they changed
             self._reply(200, out)
+            if _say["t"]:
+                _say["seen"].set()
             if out.get("up"):
                 _upd["ask"] = False                             # delivered
             return
@@ -1391,6 +1620,14 @@ class Handler(BaseHTTPRequestHandler):
             modes = layout_modes(d)
             return self._reply(200, {**d, "tiles": modes[mi]["tiles"], "mode": mi, "active": _mode["i"],
                                      "modes": [{k: v for k, v in m.items() if k != "tiles"} for m in modes]})
+        if path == "/api/voice":
+            v = voice_cfg()
+            outs = list_outputs()
+            try:
+                heb = _tts("", True, "")
+            except (OSError, RuntimeError, subprocess.SubprocessError):
+                heb = False
+            return self._reply(200, {**v, "outs": outs, "heb": heb})
         if path == "/api/icons":
             return self._reply(200, icon_table())
         if path == "/api/entities":
@@ -1473,6 +1710,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._reply(401, {"ok": False, "error": "bad token"})
             threading.Thread(target=jm_refresh, daemon=True).start()
             return self._reply(200, {"ok": True})
+        if path == "/buddy/mute":                               # speaker button on the buddy's screen
+            if not self._panel_ok():
+                return self._reply(401, {"ok": False, "error": "bad token"})
+            voice_cfg(mute=not voice_cfg()["mute"])
+            return self._reply(200, {"ok": True, "v": voice_state()})
         if path == "/jobs/seen":                                # panel opened the JobMail popup
             if not self._panel_ok():
                 return self._reply(401, {"ok": False, "error": "bad token"})
@@ -1524,6 +1766,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._reply(400, {"ok": False, "error": str(e)})
             print(f"[deck] layout saved (v{d['version']}, {len(d['tiles'])} tiles)", flush=True)
             return self._reply(200, {"ok": True, "version": d["version"]})
+        if path == "/api/voice":
+            v = voice_cfg(out=str(data.get("out", ""))[:200], vol=max(5, min(100, int(data.get("vol", 70)))), mute=bool(data.get("mute")))
+            return self._reply(200, {"ok": True, **v})
+        if path == "/api/voice/test":
+            name = str((_cache.get("cfg") or {}).get("greeting_name") or "")
+            err = say(f"Hi{' ' + name if name else ''}! This is {(_cache.get('cfg') or {}).get('idle', {}).get('buddy') or 'Hezi'}. Can you hear me?")
+            return self._reply(200, {"ok": not err, "error": err})
         if path == "/api/test":
             return self._run(data.get("name", "test"), data.get("action") or {})
         if path == "/api/browse":
@@ -2198,6 +2447,11 @@ def main():
     ap.add_argument("--test", metavar="NAME", help="run one pc tile locally by name (or id)")
     ap.add_argument("--windows", metavar="EXE", help="diagnose: list a program's open windows, e.g. --windows brave.exe")
     ap.add_argument("--buddy", action="store_true", help="show what the desk buddy would say in the morning, with today's plan")
+    ap.add_argument("--say", metavar="TEXT", help="buddy's voice: say this on the output chosen in the editor")
+    ap.add_argument("--outputs", action="store_true", help="list the sound outputs (JSON)")
+    ap.add_argument("--play-on", metavar="OUTPUT", help=argparse.SUPPRESS)
+    ap.add_argument("--wav", help=argparse.SUPPRESS)
+    ap.add_argument("--gain", type=float, default=0.7, help=argparse.SUPPRESS)
     ap.add_argument("--jobmail-fields", action="store_true", help="diagnose: field names JobMail sends per update (no content)")
     ap.add_argument("--editor", action="store_true", help="open SmartDeck Editor (the agent must be running)")
     a = ap.parse_args()
@@ -2205,6 +2459,14 @@ def main():
         return install_autostart()
     if a.editor:
         return open_editor()
+    if a.outputs:
+        print(json.dumps(list(dict.fromkeys(n for _, n in _outputs())), ensure_ascii=True))
+        return
+    if a.play_on:
+        sys.exit(play_on_output(a.play_on, a.wav, a.gain))
+    if a.say:
+        print(say(a.say) or "ok")
+        return
     if a.buddy:
         import urllib.request
         cfg = load_tiles().get("cfg") or {}

@@ -790,6 +790,7 @@ def cmd_build(a):
     jobmail_on = pc_dynamic and bool(cfg.get("jobmail"))
     buddy = (cfg.get("idle") or {}).get("buddy", "Hezi") if pc_dynamic else None      # the creature on the idle screen
     buddy = None if str(buddy).lower() in ("none", "off", "false", "no", "") else str(buddy)
+    buddy_move = str((cfg.get("idle") or {}).get("buddy_motion", "on")).lower() not in ("off", "false", "no", "none")
     lock_n = []                     # [(tile number, name)] of the first door lock: Hezi keeps an eye on it
     # deck.yaml layout: desk (default) = one screen, PC section on top + Job updates & Home below, no tabs;
     #                   tabs = the older Home | PC | Music screens with nav buttons
@@ -1946,7 +1947,6 @@ def cmd_build(a):
 
     # ---- desk buddy on the idle screen (deck.yaml idle: {buddy: <name>}, off = the plain big clock) ----
     HZ_ROWS = 5
-    HZ_BODY, HZ_DARK, HZ_LITE, HZ_INK = "0x30D2BE", "0x1A8F84", "0x7FF0E0", "0x04201E"
 
     def buddy_screen():
         def shape(i, x, y, w, h, r, c, hidden=False, opa="COVER", **kw):
@@ -1954,48 +1954,7 @@ def cmd_build(a):
                             "border_width": 0, "pad_all": 0, "clickable": False, "scrollable": False, "scrollbar_mode": "OFF",
                             "hidden": hidden, **kw}}
 
-        def curve(i, x, y, size, a, b, c=HZ_INK, w=9, hidden=False):
-            return {"arc": {"id": i, "x": x, "y": y, "width": size, "height": size, "start_angle": a, "end_angle": b,
-                            "arc_width": w, "arc_color": Raw(c), "arc_rounded": True, "pad_all": 0, "adjustable": False,
-                            "indicator": {"arc_opa": "TRANSP"}, "clickable": False, "hidden": hidden}}
         group = lambda i, x, y, w, h, kids, hidden=False: shape(i, x, y, w, h, 0, "0x000000", hidden, "TRANSP", widgets=kids)
-        creature = [
-            shape("hz_desk", 70, 640, 520, 16, 8, "0x12302E"),
-            shape("hz_stick", 325, 150, 10, 80, 5, "0x17524F"),
-            shape("hz_glow", 296, 106, 68, 68, 34, C_OK, opa="22%"),
-            shape("hz_light", 311, 121, 38, 38, 19, C_OK),
-            shape("hz_earl", 124, 258, 84, 84, 42, HZ_DARK), shape("hz_earr", 452, 258, 84, 84, 42, HZ_DARK),
-            shape("hz_body", 130, 210, 400, 430, 190, HZ_BODY),
-            shape("hz_belly", 215, 480, 230, 160, 80, HZ_LITE, widgets=[{"label": {"text": str(buddy)[:12], "text_font": "font_lg",
-                  "text_color": Raw(HZ_DARK), "align": "CENTER", "y": 8}}]),
-            shape("hz_footl", 190, 612, 110, 44, 22, HZ_DARK), shape("hz_footr", 360, 612, 110, 44, 22, HZ_DARK),
-            shape("hz_chkl", 181, 396, 48, 48, 24, "0xF2A9A6"), shape("hz_chkr", 431, 396, 48, 48, 24, "0xF2A9A6"),
-            group("hz_eyes", 210, 290, 240, 126, [
-                shape("hz_eyel", 4, 12, 88, 100, 44, "0xF4FFFD"), shape("hz_eyer", 148, 12, 88, 100, 44, "0xF4FFFD"),
-                shape("hz_pupl", 32, 46, 40, 40, 20, HZ_INK), shape("hz_pupr", 168, 46, 40, 40, 20, HZ_INK),
-                shape("hz_lidl", 0, 8, 96, 48, 0, HZ_BODY, True), shape("hz_lidr", 144, 8, 96, 48, 0, HZ_BODY, True)]),
-            group("hz_shut", 190, 250, 280, 210, [curve("hz_shl", 8, 5, 120, 47, 133), curve("hz_shr", 152, 5, 120, 47, 133)], True),
-            curve("hz_smile", 269, 339, 122, 39, 141),
-            curve("hz_frown", 269, 432, 122, 225, 315, hidden=True),
-            shape("hz_flat", 296, 442, 72, 9, 4, HZ_INK, True),
-            # things it wears or carries, by mood
-            group("hz_sweat", 470, 196, 50, 80, [shape("hz_sw1", 13, 0, 22, 40, 11, "0x7DD3FC"), shape("hz_sw2", 2, 22, 44, 48, 22, "0x7DD3FC")], True),
-            group("hz_bow", 264, 460, 132, 64, [shape("hz_bw1", 0, 4, 56, 56, 14, "0xF87171"), shape("hz_bw2", 76, 4, 56, 56, 14, "0xF87171"),
-                                                shape("hz_bw3", 50, 16, 32, 32, 10, "0xB93838")], True),
-            shape("hz_z1", 519, 225, 22, 22, 11, "0xA5B4FC", True), shape("hz_z2", 545, 179, 34, 34, 17, "0xA5B4FC", True),
-            shape("hz_z3", 581, 115, 50, 50, 25, "0xA5B4FC", True),
-            group("hz_phones", 96, 176, 468, 200, [curve("hz_ph1", 24, 0, 420, 197, 343, "0xA78BFA", 22),
-                                                   shape("hz_ph2", 6, 88, 58, 104, 26, "0x7C5CFF"), shape("hz_ph3", 404, 88, 58, 104, 26, "0x7C5CFF")], True),
-            group("hz_party", 40, 60, 590, 260, [
-                shape(f"hz_c{k}", x, y, w, w, r, c) for k, (x, y, w, r, c) in enumerate((
-                    (60, 60, 22, 4, "0xFBBF24"), (130, 10, 16, 8, "0xF87171"), (20, 150, 18, 9, "0xA78BFA"), (190, 70, 14, 3, "0x60A5FA"),
-                    (380, 60, 16, 8, "0xFBBF24"), (440, 6, 20, 4, "0xA78BFA"), (530, 70, 18, 9, "0xF87171"), (556, 160, 16, 3, "0x60A5FA")))], True),
-            group("hz_cup", 486, 540, 130, 104, [
-                shape("hz_cp1", 72, 26, 50, 50, 25, "0x000000", opa="TRANSP"), shape("hz_cp2", 0, 12, 90, 88, 16, "0xF4FFFD"),
-                shape("hz_cp3", 10, 20, 70, 12, 6, "0x7C4A2D")], True),
-        ]
-        cp1 = next(w for w in creature[-1]["obj"]["widgets"] if w["obj"]["id"] == "hz_cp1")["obj"]
-        cp1.update(border_width=9, border_color=Raw("0xF4FFFD"), border_opa="COVER")
         row = lambda k: group(f"hz_row{k}", 0, 0, 540, 28, [
             shape(f"hz_dot{k}", 0, 8, 12, 12, 6, C_OK),
             {"label": {"id": f"hz_k{k}", "text": "", "text_font": "font_chip", "text_color": Raw("0x8A93A6"), "x": 28, "y": 0,
@@ -2003,7 +1962,13 @@ def cmd_build(a):
             {"label": {"id": f"hz_v{k}", "text": "", "text_font": "font_chip", "text_color": Raw("0xE5E7EB"), "x": 130, "y": 0,
                        "width": 408, "height": 27, "long_mode": "DOT"}}], True)
         return [
-            group("hz_box", 0, 0, 660, 800, creature),
+            # the character itself is drawn by deck_buddy.h into this picture (576 = HzArt::N)
+            {"canvas": {"id": "hz_cv", "x": 42, "y": 102, "width": 576, "height": 576, "clickable": False}},
+            {"button": {"id": "hz_mute", "x": 1152, "y": 20, "width": 84, "height": 60, "radius": 20, "bg_opa": "TRANSP", "shadow_width": 0,
+                        "border_width": 0, "hidden": True, "on_click": [{"lambda":
+                            "id(hz_v) = id(hz_v) == 2 ? 1 : 2; id(hz_show)->execute(); deck_net_send(DECK_NET_VOL, 0, \"/buddy/mute\", true);"}],
+                        "widgets": [{"label": {"id": "hz_mute_i", "text": glyph("volume-high"), "text_font": "icon_chip",
+                                               "text_color": Raw("0x8A93A6"), "align": "CENTER"}}]}},
             {"obj": {"id": "hz_side", "x": 676, "y": 86, "width": 548, "height": 640, "bg_opa": "TRANSP", "border_width": 0, "radius": 0,
                      "pad_all": 0, "clickable": False, "scrollable": False,
                      "layout": {"type": "FLEX", "flex_flow": "COLUMN", "flex_align_main": "START", "flex_align_cross": "START", "pad_row": 14},
@@ -2012,7 +1977,7 @@ def cmd_build(a):
                          {"label": {"id": "ic_date", "text": "", "text_font": "font_chip", "text_color": Raw("0x8A93A6"), "width": 540,
                                     "height": 27, "long_mode": "DOT"}},
                          {"obj": {"id": "hz_bubble", "width": 540, "height": "SIZE_CONTENT", "min_height": 112, "radius": 26,
-                                  "bg_color": Raw("0x12211F"), "bg_opa": "COVER", "border_width": 0, "pad_all": 0, "pad_left": 28,
+                                  "bg_color": Raw("0x241C08"), "bg_opa": "COVER", "border_width": 0, "pad_all": 0, "pad_left": 28,
                                   "pad_right": 24, "pad_top": 20, "pad_bottom": 20, "clickable": False, "scrollable": False,
                                   "widgets": [{"label": {"id": "hz_say", "text": "", "text_font": "font_lg", "text_color": Raw("0xF1F5F9"),
                                                          "width": 488, "long_mode": "WRAP", "align": "LEFT_MID"}}]}},
@@ -2656,11 +2621,13 @@ def cmd_build(a):
             "if (doc[\"up\"] | 0) id(ota_show)->execute();   // deckgen.py flash is about to upload\n"
             + ("{ JsonObject hz = doc[\"hz\"].as<JsonObject>();   // desk buddy: mood, sentence, why\n"
                "  if (!hz.isNull()) {\n"
-               "    id(hz_m) = hz[\"m\"] | 0; id(hz_s) = std::string(hz[\"s\"] | \"\"); id(hz_w).clear();\n"
+               "    id(hz_m) = hz[\"m\"] | 0; id(hz_v) = hz[\"v\"] | 0; id(hz_s) = std::string(hz[\"s\"] | \"\"); id(hz_w).clear();\n"
                "    for (JsonArray w : hz[\"w\"].as<JsonArray>()) {\n"
                "      id(hz_w).push_back(std::string(1, (char) ('0' + (w[0] | 0))));\n"
                "      id(hz_w).push_back(std::string(w[1] | \"\")); id(hz_w).push_back(std::string(w[2] | \"\"));\n"
                "    }\n"
+               "    int k = hz[\"k\"] | 0;   // the PC starts speaking about a second from now\n"
+               "    if (k != id(hz_k)) { id(hz_k) = k; if (k > 0) id(hz_talk) = (millis() + 900 + (uint32_t) (hz[\"t\"] | 0)) | 1; }\n"
                "    int g = hz[\"g\"] | 0;   // good morning: come forward now, once per greeting\n"
                "    if (g > 0 && g != id(hz_g)) { id(hz_g) = g; " + ("if (lv_obj_has_flag(id(ivp_panel), LV_OBJ_FLAG_HIDDEN)) " if jobmail_on else "") + "id(hz_greet)->execute(); }\n"
                "    else if (!lv_obj_has_flag(id(idle_clk), LV_OBJ_FLAG_HIDDEN)) id(hz_show)->execute();\n"
@@ -2924,7 +2891,7 @@ def cmd_build(a):
                 {"if": {"condition": {"lambda": "return !(id(pc_err).empty() && id(pc_ok_ms) != 0);"},
                         "then": [{"script.execute": "pc_reconnect"}]}}]},
             {"id": "pc_fetch", "then": [{"lambda":
-                f'deck_net_send(DECK_NET_LAYOUT, 0, str_sprintf("{base}/layout?v=%d&m=%d", id(pc_ver), id(mu_ver)), false);'}]},
+                f'deck_net_send(DECK_NET_LAYOUT, 0, str_sprintf("{base}/layout?v=%d&m=%d&h=%d", id(pc_ver), id(mu_ver), api::global_api_server->is_connected(true) ? 1 : 0), false);'}]},
             {"id": "pc_run", "mode": "queued", "parameters": {"slot": "int"}, "then": [{"if": {
                 "condition": {"lambda": "return slot >= 0 && slot < %d && id(pc_vpop)[slot];" % PC_SLOTS},
                 "then": [{"if": {"condition": {"lambda": "return id(pc_vpop)[slot] == 2;"},
@@ -3116,7 +3083,7 @@ def cmd_build(a):
     ]
     if buddy:
         text_chars.update(buddy)
-        text_chars.update("Good morning! All done.,'?()%°0123456789:ZzDoorlockedunlockedPCisoffHome·")
+        text_chars.update("Good morning! All done. Have a good one. I lost your Wi-Fi. Trying to reconnect. Not answering Zzz,'?()%°0123456789:ZzDoorlockedunlockedPCisoffHome·")
         vis = lambda i, c: f"lv_obj_set_hidden(id({i}), !({c}));\n"
         ln = lock_n[0][0] if lock_n else None
         phase2_scripts += [
@@ -3124,34 +3091,27 @@ def cmd_build(a):
             {"id": "hz_show", "then": [{"lambda":
                 "int m = id(hz_m); std::string say = id(hz_s); std::vector<std::string> w = id(hz_w);\n"
                 "auto now = id(ha_time).now(); int h = now.is_valid() ? now.hour : 12;\n"
-                "bool pc = id(pc_ok_ms) && millis() - id(pc_ok_ms) < 90000;\n"
-                "if (!pc) { m = 3; say = \"Zzz... the PC is off.\"; w = {\"3\", \"PC\", \"Off or asleep\"}; }\n"
-                "else if (m == 8 && id(hz_t) == 0) m = 0;   // the greeting is over\n"
+                "int bad = id(hz_bad);   // 1 Wi-Fi 2 Home Assistant 3 PC just lost 4 PC off (see BUDDY_TICK)\n"
+                "if (m == 8 && id(hz_t) == 0) { m = 0; say = \"Have a good one.\"; }   // the greeting is over\n"
+                "if (bad >= 3) w = {bad == 3 ? \"2\" : \"3\", \"PC\", bad == 3 ? \"Not answering\" : \"Off or asleep\"};\n"
+                "if (bad == 4) { m = 3; say = \"Zzz... the PC is off.\"; }\n"
+                "if (bad == 3) { m = 9; say = \"I lost your PC. Trying to reconnect.\"; }\n"
+                "if (bad == 2) { if (m != 2 && m != 3 && m != 8) { m = 9; say = \"I lost Home Assistant. Trying to reconnect.\"; }\n"
+                "  w.push_back(\"2\"); w.push_back(\"Home\"); w.push_back(\"Not connected\"); }\n"
+                "if (bad == 1) { m = 9; say = \"No Wi-Fi. Trying to reconnect.\"; w = {\"2\", \"Wi-Fi\", \"Not connected\"}; }\n"
                 + (f"{{ const std::string &d = id(ha_{ln}).state; bool open = d == \"unlocked\" || d == \"open\";\n"
                    "  if (d == \"locked\" || open) {\n"
-                   "    if (open && (h >= 23 || h < 6) && m != 2) { m = 7; say = \"Psst. The door is still unlocked.\"; }\n"
-                   "    w.push_back(open ? \"1\" : \"0\"); w.push_back(\"Door\"); w.push_back(open ? \"Unlocked\" : \"Locked\");\n"
+                   "    if (open && (h >= 23 || h < 6) && m != 2 && m != 9) { m = 7; say = \"Psst. The door is still unlocked.\"; }\n"
+                   "    if (bad != 1 && bad != 2) w.push_back(open ? \"1\" : \"0\"), w.push_back(\"Door\"), w.push_back(open ? \"Unlocked\" : \"Locked\");\n"
                    "  } }\n" if ln else "") +
-                "static const uint32_t LIGHT[9] = {0x34D399, 0xFBBF24, 0xF87171, 0xA5B4FC, 0xFBBF24, 0xA78BFA, 0x60A5FA, 0xF87171, 0xFBBF24};\n"
                 "static const uint32_t DOT[4] = {0x34D399, 0xFBBF24, 0xF87171, 0xA5B4FC};\n"
-                "static int drawn = -1;\n"
+                "static const uint32_t BUB[10] = {0x241C08, 0x2A1705, 0x0A1D2C, 0x15162E, 0x14230F, 0x24140F, 0x201908, 0x2A0F12, 0x241C08, 0x2A0F12};\n"
                 "id(hz_face) = m;\n"
-                "if (m != drawn) {\n"
-                "  drawn = m;\n"
-                "  lv_obj_set_style_bg_color(id(hz_light), lv_color_hex(LIGHT[m]), 0); lv_obj_set_style_bg_color(id(hz_glow), lv_color_hex(LIGHT[m]), 0);\n"
-                "  bool shut = m == 3 || m == 4;\n  "
-                + vis("hz_eyes", "!shut") + "  " + vis("hz_shut", "shut")
-                + "  id(hz_eyeset)->execute();\n  "
-                + vis("hz_lidl", "m == 6") + "  " + vis("hz_lidr", "m == 6")
-                + "  bool frown = m == 7, flat = m == 1;\n  "
-                + vis("hz_frown", "frown") + "  " + vis("hz_flat", "flat") + "  " + vis("hz_smile", "!frown && !flat")
-                + "  bool big = m == 2 || m == 4 || m == 8;\n"
-                "  lv_arc_set_bg_angles(id(hz_smile), big ? 25 : m == 3 || m == 6 ? 62 : 39, big ? 155 : m == 3 || m == 6 ? 118 : 141);\n  "
-                + vis("hz_sweat", "m == 1") + "  " + vis("hz_bow", "m == 2") + "  " + vis("hz_phones", "m == 5")
-                + "  " + vis("hz_party", "m == 4") + "  " + vis("hz_cup", "m == 8")
-                + "  " + "  ".join(vis(f"hz_z{k}", "m == 3") for k in (1, 2, 3)) +
-                "}\n"
-                "deck_set_text(id(hz_say), say);\n"
+                "lv_obj_set_style_bg_color(id(hz_bubble), lv_color_hex(BUB[m]), 0);\n"
+                "lv_obj_set_hidden(id(hz_mute), id(hz_v) == 0);\n"
+                "deck_set_text(id(hz_mute_i), id(hz_v) == 2 ? \"" + glyph("volume-off") + "\" : \"" + glyph("volume-high") + "\");\n"
+                "lv_obj_set_style_text_color(id(hz_mute_i), lv_color_hex(id(hz_v) == 2 ? 0xF87171 : 0x8A93A6), 0);\n"
+                "deck_set_text(id(hz_say), deck_bidi(say));\n"
                 + "".join(f"lv_obj_t *{v}[{HZ_ROWS}] = {{" + ", ".join(f"id(hz_{x}{k})" for k in range(HZ_ROWS)) + "};\n"
                           for v, x in (("ro", "row"), ("dt", "dot"), ("ke", "k"), ("va", "v"))) +
                 f"for (int k = 0; k < {HZ_ROWS}; k++) {{\n"
@@ -3159,35 +3119,59 @@ def cmd_build(a):
                 "  int c = w[k * 3][0] - '0'; lv_obj_set_style_bg_color(dt[k], lv_color_hex(DOT[c < 0 || c > 3 ? 0 : c]), 0);\n"
                 "  deck_set_text(ke[k], w[k * 3 + 1]); deck_set_text(va[k], deck_bidi_parts(w[k * 3 + 2]));\n"
                 "}\n"}]},
-            # eyes for the current mood: size, where it looks, and the shape of closed eyes
-            {"id": "hz_eyeset", "then": [{"lambda":
-                "int m = id(hz_face); int ry = m == 1 || m == 7 ? 58 : 50, py = m == 1 ? 32 : m == 6 ? 56 : 46;\n"
-                "for (lv_obj_t *e : {id(hz_eyel), id(hz_eyer)}) { lv_obj_set_height(e, ry * 2); lv_obj_set_y(e, 62 - ry); }\n"
-                "int dx = id(hz_look) * 9; lv_obj_set_pos(id(hz_pupl), 32 + dx, py); lv_obj_set_pos(id(hz_pupr), 168 + dx, py);\n"
-                "bool up = m == 4;   // happy eyes curve the other way\n"
-                "for (lv_obj_t *e : {id(hz_shl), id(hz_shr)}) { lv_arc_set_bg_angles(e, up ? 227 : 47, up ? 313 : 133); lv_obj_set_y(e, up ? 83 : 5); }\n"}]},
-            {"id": "hz_blink", "mode": "single", "then": [
-                {"lambda": "lv_obj_set_hidden(id(hz_eyes), true); lv_obj_set_hidden(id(hz_shut), false);"},
-                {"delay": "140ms"},
-                {"lambda": "bool shut = id(hz_face) == 3 || id(hz_face) == 4;\n"
-                           "lv_obj_set_hidden(id(hz_eyes), shut); lv_obj_set_hidden(id(hz_shut), !shut);"}]},
+            # one frame; called up to 30x a second, and only while the idle screen is showing
+            {"id": "hz_draw", "then": [{"lambda":
+                "static HzArt art; static uint32_t last = 0, slow = 0; static int busy = 0, was = -1, wasf = -1;\n"
+                "uint32_t t0 = millis(); int m = id(hz_face); bool talk = id(hz_talk) != 0;\n"
+                "if (talk && (int32_t) (t0 - id(hz_talk)) > 0) { id(hz_talk) = 0; talk = false; }\n"
+                f"const bool MOVE = {'true' if buddy_move else 'false'};\n"
+                "if (m == 3 && t0 - last < 280 && was == m) return;          // asleep: slow and cheap\n"
+                "if (slow && t0 - last < slow) return;\n"
+                "lv_draw_buf_t *db = lv_canvas_get_draw_buf(id(hz_cv));\n"
+                "if (art.px == nullptr) {\n"
+                "  if (db == nullptr || db->data == nullptr || db->header.stride != HzArt::N * 2) return;\n"
+                "  RAMAllocator<uint16_t> al; art.bg = al.allocate(HzArt::N * HzArt::N);\n"
+                "  if (art.bg == nullptr) return;\n"
+                "  art.px = (uint16_t *) db->data;\n"
+                "}\n"
+                "// blink now and then, a wink or a big smile sometimes, a short dance about twice a minute\n"
+                "static uint32_t face_end = 0, next_face = 0, dance_end = 0, next_dance = 0; static int face = 0;\n"
+                "if (next_face == 0) { next_face = t0 + 3000; next_dance = t0 + 12000; }\n"
+                "if (face && (int32_t) (t0 - face_end) >= 0) { face = 0; next_face = t0 + 2500 + random_uint32() % 4000; }\n"
+                "else if (!face && m != 3 && (int32_t) (t0 - next_face) >= 0) {\n"
+                "  uint32_t r = random_uint32() % 10; face = (m == 0 || m == 8) && r >= 8 ? 2 : m == 0 && r == 7 ? 3 : 1;\n"
+                "  face_end = t0 + (face == 1 ? 130 : 1300);\n"
+                "}\n"
+                "if ((int32_t) (t0 - next_dance) >= 0) { dance_end = t0 + 7000; next_dance = t0 + 28000 + random_uint32() % 12000; }\n"
+                "bool dance = MOVE && !talk && (m == 5 || m == 4 || (m == 0 && (int32_t) (dance_end - t0) > 0));\n"
+                "if (!MOVE && !talk && m == was && face == wasf) return;     // standing still: draw only what changes\n"
+                "float dt = last ? (t0 - last) / 1000.0f : 0.1f; last = t0;\n"
+                "art.draw(m, !MOVE && m != was ? 5.0f : dt > 0.3f ? 0.3f : dt, face, talk, dance);\n"
+                "was = m; wasf = talk ? -1 : face;\n"
+                "lv_obj_invalidate(id(hz_cv));\n"
+                "uint32_t took = millis() - t0;                             // leave room for touch and network on a slow frame\n"
+                "slow = took > 40 ? took * 2 : 0;\n"
+                "static uint32_t fps_t = 0; if (++busy % 300 == 0) { ESP_LOGI(\"buddy\", \"%.1f frames a second, drawing %u ms\", 300000.0f / (t0 - fps_t), (unsigned) took); }\n"
+                "if (busy % 300 == 0 || fps_t == 0) fps_t = t0;\n"}]},
             # good morning: wake the screen, close whatever is open and show the plan; back to the buttons after 2 minutes
             {"id": "hz_greet", "then": [
                 {"lambda": "for (auto *o : {" + ", ".join(f"id({x})" for x in popup_ids) + "}) lv_obj_set_hidden(o, true);"},
                 {"script.execute": "screen_wake"},
                 {"lambda": "lv_display_trigger_activity(NULL); id(hz_t) = millis() | 1; id(idle_fill)->execute(); lv_obj_set_hidden(id(idle_clk), false);"}]},
         ]
-        # once a second while the idle screen is up: blink, look around, breathe out sleep bubbles (small areas only)
+        # once a second: is a connection lost (after a grace time)? + the end of the good morning screen
         BUDDY_TICK = (
-            "\n{ static int next = 4, n = 0; bool vis = !lv_obj_has_flag(id(idle_clk), LV_OBJ_FLAG_HIDDEN) && id(screen_state) < 2;\n"
+            "\n{ bool vis = !lv_obj_has_flag(id(idle_clk), LV_OBJ_FLAG_HIDDEN) && id(screen_state) < 2;\n"
             "  if (!vis) { if (id(hz_t)) id(hz_t) = 0; }\n"
             "  else if (id(hz_t) && millis() - id(hz_t) > 120000) { id(hz_t) = 0; lv_obj_set_hidden(id(idle_clk), true); lv_display_trigger_activity(NULL); }\n"
             "  if (id(hz_t)) lv_display_trigger_activity(NULL);   // stay bright while saying good morning\n"
-            "  if (vis && id(hz_face) == 3) { n = (n + 1) % 4;\n"
-            "    lv_obj_set_hidden(id(hz_z1), n < 1); lv_obj_set_hidden(id(hz_z2), n < 2); lv_obj_set_hidden(id(hz_z3), n < 3); }\n"
-            "  else if (vis && id(hz_face) != 4 && --next <= 0) { next = 3 + (int) (random_uint32() % 5);\n"
-            "    if (random_uint32() % 3) id(hz_blink)->execute();\n"
-            "    else { id(hz_look) = (int) (random_uint32() % 3) - 1; id(hz_eyeset)->execute(); } }\n"
+            "  static int wf = 0, ha = 0, up = 0; up++;\n"
+            "  bool w = wifi::global_wifi_component->is_connected();\n"
+            "  wf = w ? 0 : wf + 1; ha = !w || api::global_api_server->is_connected(true) ? 0 : ha + 1;\n"
+            "  uint32_t pc = (millis() - id(pc_ok_ms)) / 1000;   // since boot if it never answered\n"
+            "  int bad = up < 90 ? 0 : wf > 20 ? 1 : pc > 90 ? (id(hz_m) == 3 || pc > 1800 ? 4 : 3) : ha > 60 ? 2 : 0;\n"
+            "  if (bad == 4 && ha > 60 && id(hz_m) != 3) bad = 2;\n"
+            "  if (bad != id(hz_bad)) { id(hz_bad) = bad; id(hz_show)->execute(); }\n"
             "}")
     else:
         BUDDY_TICK = ""
@@ -3226,7 +3210,7 @@ def cmd_build(a):
         "substitutions": {"name": cfg["name"], "friendly_name": cfg["friendly_name"],
                           "panel_model": cfg["panel_model"], "rotation": str(cfg["rotation"]),
                           **({"pc_token": Secret("pc_token")} if pc_dynamic else {})},
-        "esphome": {"name": "${name}", "friendly_name": "${friendly_name}", "includes": ["deck_helpers.h", "deck_lvgl.h", "deck_crumb.h", "deck_net.h"],
+        "esphome": {"name": "${name}", "friendly_name": "${friendly_name}", "includes": ["deck_helpers.h", "deck_lvgl.h", "deck_crumb.h", "deck_net.h"] + (["deck_buddy.h"] if buddy else []),
                     "on_boot": [{"priority": -100, "then": [
                         {"lambda": "".join(f"const_cast<lv_font_t *>(id({a})->get_lv_font())->fallback = id({b})->get_lv_font();\n"
                                            for a, b in he_fonts) + "deck_crumb_start(); deck_perf_start();\n" + SWIPE + "\n" + SHADE_GESTURE + "\n" + (' deck_net_start("${pc_token}");\n deck_net_set_host(id(pc_ip) ? deck_net_ip_str(id(pc_ip)) : std::string('
@@ -3264,7 +3248,8 @@ def cmd_build(a):
                     *([{"id": "hz_m", "type": "int", "initial_value": "0"}, {"id": "hz_s", "type": "std::string", "initial_value": '""'},
                        {"id": "hz_w", "type": "std::vector<std::string>"}, {"id": "hz_g", "type": "int", "initial_value": "0"},
                        {"id": "hz_t", "type": "uint32_t", "initial_value": "0"}, {"id": "hz_face", "type": "int", "initial_value": "0"},
-                       {"id": "hz_look", "type": "int", "initial_value": "0"}] if buddy else []),
+                       {"id": "hz_v", "type": "int", "initial_value": "0"}, {"id": "hz_k", "type": "int", "initial_value": "0"},
+                       {"id": "hz_talk", "type": "uint32_t", "initial_value": "0"}, {"id": "hz_bad", "type": "int", "initial_value": "0"}] if buddy else []),
                     {"id": "clock_after", "type": "int", "restore_value": True, "initial_value": str(idle_secs(idle.get("clock_after", "5min")))},
                     {"id": "clock_wake", "type": "int", "restore_value": True,
                      "initial_value": str({"tap": 0, "double_tap": 1, "hold": 2, "swipe_up": 3}.get(str(idle.get("clock_wake", "tap")), 0))},
@@ -3427,6 +3412,8 @@ def cmd_build(a):
                 "  id(screen_state) = 2; lv_obj_set_hidden(id(dimmer), true);\n"
                 "  auto c = id(backlight).turn_off(); c.perform(); id(lvgl_ui).set_paused(true, false);\n"
                 "}" + BUDDY_TICK}]},
+            *([{"interval": "33ms", "then": [{"lambda":
+                "if (!lv_obj_has_flag(id(idle_clk), LV_OBJ_FLAG_HIDDEN) && id(screen_state) < 2) id(hz_draw)->execute();"}]}] if buddy else []),
             {"interval": "3s", "then": [
                 # green only while Home Assistant itself is connected (state-subscribed client), not log viewers
                 {"lambda": "lv_obj_set_style_bg_color(id(ha_dot), lv_color_hex(api::global_api_server->is_connected(true) "

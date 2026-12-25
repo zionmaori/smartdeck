@@ -3,3 +3,5 @@ pyyaml
 psutil                                                     # PC stats widget
 pyobjc-framework-Quartz; sys_platform == "darwin"          # faster keys, Hebrew typing, media keys, lock state
 pyobjc-framework-Cocoa; sys_platform == "darwin"           # media keys, front app for modes
+sounddevice                                                # buddy voice: play on the chosen output
+numpy

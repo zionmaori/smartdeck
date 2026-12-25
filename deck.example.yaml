@@ -13,6 +13,7 @@ idle:
   dim_brightness: 15
   off_after: 600       # seconds, or never
   buddy: Hezi          # the creature on the idle screen (any name; off = plain big clock)
+  buddy_motion: on     # off = he stands still
 font: Heebo
 music: true            # Music screen: now playing on the PC + playlist tiles (edited in SmartDeck Editor)
 greeting_name: Alex    # "Good morning, Alex" in the header (remove for no name)
