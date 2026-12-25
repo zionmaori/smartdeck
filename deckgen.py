@@ -3139,14 +3139,15 @@ def cmd_build(a):
                 "if (talk && (int32_t) (t0 - id(hz_talk)) > 0) { id(hz_talk) = 0; talk = false; }\n"
                 f"const bool MOVE = {'true' if buddy_move else 'false'};\n"
                 "if (m == 3 && t0 - last < 280 && was == m) return;          // asleep: slow and cheap\n"
-                "if (slow && t0 - last < slow) return;\n"
+                "if (t0 - last < std::max<uint32_t>(32, slow)) return;     // 30 a second at most\n"
                 "const int N = HzArt::N;\n"
-                "if (art.px == nullptr) {\n"
+                "if (art.px == nullptr || art.w == nullptr) {\n"
                 "  static uint32_t tried = 0; if (tried && t0 - tried < 10000) return; tried = t0 | 1;\n"
                 "  RAMAllocator<uint16_t> al; if (art.bg == nullptr) art.bg = al.allocate(N * N);\n"
                 "  // the DMA needs whole 64-byte cache lines\n"
-                "  if (art.bg != nullptr) { uint8_t *p = (uint8_t *) al.allocate(N * N + 32); if (p) art.px = (uint16_t *) (((uintptr_t) p + 63) & ~(uintptr_t) 63); }\n"
-                "  if (art.px == nullptr) return;\n"
+                "  if (art.bg != nullptr && art.px == nullptr) { uint8_t *p = (uint8_t *) al.allocate(N * N + 32); if (p) art.px = (uint16_t *) (((uintptr_t) p + 63) & ~(uintptr_t) 63); }\n"
+                "  if (art.w == nullptr) { RAMAllocator<HzArt::Work> wa; art.w = wa.allocate(1); }\n"
+                "  if (art.px == nullptr || art.w == nullptr) return;\n"
                 f"  art.turn({hz_rot});\n"
                 "}\n"
                 "// blink now and then, a wink or a big smile sometimes, a short dance about twice a minute\n"
@@ -3166,7 +3167,7 @@ def cmd_build(a):
                 "uint32_t t1 = millis();\n"
                 f"id(panel).draw_pixels_at({hz_px}, {hz_py}, N, N, (const uint8_t *) art.px, display::COLOR_BITNESS_565, false);\n"
                 "uint32_t took = millis() - t0;                             // leave room for touch and network on a slow frame\n"
-                "slow = took > 40 ? took * 2 : 0;\n"
+                "slow = took + 12;\n"
                 "static uint32_t sum_draw = 0, sum_push = 0; sum_draw += t1 - t0; sum_push += took - (t1 - t0);\n"
                 # real numbers for the agent's log (sent with the next poll): frames a second x10, ms to draw, ms to send
                 "static uint32_t fps_t = 0; if (fps_t == 0 || t0 - fps_t > 20000) { busy = 0; fps_t = t0; sum_draw = sum_push = 0; }\n"
@@ -3445,7 +3446,7 @@ def cmd_build(a):
                 "  id(screen_state) = 2; lv_obj_set_hidden(id(dimmer), true);\n"
                 "  auto c = id(backlight).turn_off(); c.perform(); id(lvgl_ui).set_paused(true, false);\n"
                 "}" + BUDDY_TICK}]},
-            *([{"interval": "33ms", "then": [{"lambda":
+            *([{"interval": "8ms", "then": [{"lambda":
                 "if (!lv_obj_has_flag(id(idle_clk), LV_OBJ_FLAG_HIDDEN) && id(screen_state) < 2 && lv_obj_has_flag(id(ota_ov), LV_OBJ_FLAG_HIDDEN)"
                 + (" && lv_obj_has_flag(id(ivp_panel), LV_OBJ_FLAG_HIDDEN)" if jobmail_on else "") + ") id(hz_draw)->execute();"}]}] if buddy else []),
             {"interval": "3s", "then": [

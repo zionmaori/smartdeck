@@ -15,8 +15,8 @@ static const HzLook HZ_LOOK[HZ_MOODS] = {
     {{0xFF8A1F, 0xFFB020, 0xF97316}, 205, 32, 0, 1.8f},     // PC working hard
     {{0x38BDF8, 0x60A5FA, 0xBAE6FD}, 190, 9, 0, 0.7f},      // interview
     {{0xA5B4FC, 0x6366F1, 0x818CF8}, 130, 7, 0, 0.35f},     // asleep
-    {{0xFFE066, 0x4ADE80, 0xFFD43B}, 205, 32, 0, 1.8f},     // happy
-    {{0xFFD43B, 0xEC4899, 0xFF9F1C}, 200, 38, 0, 2.0f},     // music
+    {{0xFFE066, 0x4ADE80, 0xFFD43B}, 198, 27, 0, 1.8f},     // happy
+    {{0xFFD43B, 0xEC4899, 0xFF9F1C}, 192, 28, 0, 2.0f},     // music
     {{0xE0B040, 0xB98A2E, 0xF3D98A}, 180, 14, 0, 0.5f},     // tired
     {{0xFF3B3B, 0xF87171, 0xB91C1C}, 205, 18, 32, 1.2f},    // worried (door open at night)
     {{0xFFE066, 0xFFB020, 0xFFF6C2}, 208, 28, 0, 1.4f},     // good morning
@@ -28,49 +28,112 @@ struct HzArt {
   uint16_t *px = nullptr, *bg = nullptr;    // bg = black + glow of the current mood
   int mood = -1;
   float r = 60, wave = 0, spike = 0, phase = 0, beat = 0;
-  int o0 = 0, ox_ = 1, oy_ = N;            // where screen pixel (x, y) is in the picture
-  void turn(int deg) {
-    if (deg == 90) { o0 = N - 1; ox_ = N; oy_ = -1; }
-    else if (deg == 270) { o0 = (N - 1) * N; ox_ = -N; oy_ = 1; }
-    else if (deg == 180) { o0 = N * N - 1; ox_ = -1; oy_ = -N; }
-    else { o0 = 0; ox_ = 1; oy_ = N; }
+  int deg = 0;                              // how the glass is mounted: 0 / 90 / 180 / 270
+  void turn(int d) { deg = d; }
+  // screen point -> point in the (turned) picture
+  inline void at(float x, float y, float &px_, float &py_) const {
+    if (deg == 90) { px_ = N - 1 - y; py_ = x; }
+    else if (deg == 270) { px_ = y; py_ = N - 1 - x; }
+    else if (deg == 180) { px_ = N - 1 - x; py_ = N - 1 - y; }
+    else { px_ = x; py_ = y; }
   }
+
+  // Drawn strip by strip: a strip (and the lines in it) fits the 128 KB cache, so the slow PSRAM is read and written in
+  // order instead of all over the place. Only 32 x 32 tiles that something was drawn on last time are wiped.
+  static const int TILE = 32, TN = N / TILE, RIB = 12, SEG = 144, PILLS = 72, NODES = 6000;
+  struct Pill { float x0, y0, x1, y1; };
+  struct Work {
+    float rx[RIB][SEG + 1], ry[RIB][SEG + 1];
+    Pill pill[PILLS];
+    uint16_t node[NODES], next[NODES], head[TN];
+    uint8_t dirty[TN][TN];
+  };
+  Work *w = nullptr;
+  int pills = 0, nodes = 0, y0_ = 0, y1_ = 0;   // y0_ .. y1_ = the strip being drawn
+  uint32_t ink = 0;
 
   static inline uint16_t rgb(int R, int G, int B) { return (uint16_t) (((R & 0xF8) << 8) | ((G & 0xFC) << 3) | (B >> 3)); }
   // brighter of the two, per channel; k = 0..256
   inline void put(int x, int y, uint32_t c, int k) {
-    if ((unsigned) x >= (unsigned) N || (unsigned) y >= (unsigned) N || k <= 0) return;
-    uint16_t &p = px[o0 + x * ox_ + y * oy_];
+    if ((unsigned) x >= (unsigned) N || y < y0_ || y >= y1_ || k <= 0) return;
+    uint16_t &p = px[y * N + x];
     int nr = (int) (((c >> 16) & 255) * k) >> 11, ng = (int) (((c >> 8) & 255) * k) >> 10, nb = (int) ((c & 255) * k) >> 11;
     int pr = p >> 11, pg = (p >> 5) & 63, pb = p & 31;
     p = (uint16_t) ((std::max(nr, pr) << 11) | (std::max(ng, pg) << 5) | std::max(nb, pb));
   }
-  // thin stroke: walks the longer axis; half = half width, soft = fades out to the edge (glow)
-  void stroke(float x0, float y0, float x1, float y1, float half, uint32_t c, int k, bool soft) {
+  // file a shape under every strip it touches + remember the tiles to wipe next time
+  void add(int id, float xa, float ya, float xb, float yb, float m) {
+    int l = std::max(0, (int) (std::min(xa, xb) - m)) / TILE, r = std::min(N - 1, std::max(0, (int) (std::max(xa, xb) + m))) / TILE;
+    int t = std::max(0, (int) (std::min(ya, yb) - m)) / TILE, b = std::min(N - 1, std::max(0, (int) (std::max(ya, yb) + m))) / TILE;
+    for (int j = t; j <= b; j++) {
+      for (int i = l; i <= r; i++) w->dirty[j][i] = 1;
+      if (nodes >= NODES) continue;
+      w->node[nodes] = (uint16_t) id; w->next[nodes] = w->head[j]; w->head[j] = (uint16_t) nodes++;
+    }
+  }
+  static inline uint16_t brighter(uint16_t p, uint16_t c) {
+    uint32_t r = std::max<uint32_t>(p & 0xF800, c & 0xF800), g = std::max<uint32_t>(p & 0x07E0, c & 0x07E0);
+    return (uint16_t) (r | g | std::max<uint32_t>(p & 0x001F, c & 0x001F));
+  }
+  // what a line looks like across, by distance from its middle in 1/16 px: the colour is ready made, no maths per pixel.
+  // look 0 = main ribbon (bright line + soft glow), 1..3 = thin ribbon in colour 0..2
+  static const int CUT = 90;
+  uint16_t lut[4][CUT];
+  int reach16[4];
+  void looks(const HzLook &m) {
+    for (int l = 0; l < 4; l++) {
+      uint32_t c = m.c[l ? l - 1 : 0];
+      float half = l ? 0.65f : 1.3f;
+      reach16[l] = 0;
+      for (int i = 0; i < CUT; i++) {
+        float d = (i + 0.5f) / 16, k = (l ? 165 : 250) * std::min(1.0f, std::max(0.0f, half + 0.5f - d));
+        if (l == 0) { float q = std::max(0.0f, 1 - d / 5.5f); k = std::max(k, 92 * q * q); }
+        lut[l][i] = rgb((int) (((c >> 16) & 255) * k) >> 8, (int) (((c >> 8) & 255) * k) >> 8, (int) ((c & 255) * k) >> 8);
+        if (lut[l][i]) reach16[l] = i + 1;
+      }
+    }
+  }
+  // one piece of a ribbon: walks the longer axis, whole numbers only (16.16)
+  void stroke(float x0, float y0, float x1, float y1, int look) {
     float dx = x1 - x0, dy = y1 - y0;
     bool steep = fabsf(dy) > fabsf(dx);
     if (steep) { std::swap(x0, y0); std::swap(x1, y1); std::swap(dx, dy); }
     if (dx < 0) { std::swap(x0, x1); std::swap(y0, y1); dx = -dx; dy = -dy; }
-    float g = dx > 0.001f ? dy / dx : 0, cs = 1.0f / sqrtf(1 + g * g), reach = (half + 0.5f) / cs;
-    for (int a = (int) floorf(x0); a <= (int) x1; a++) {
-      float mid = y0 + g * ((float) a - x0);
-      for (int b = (int) ceilf(mid - reach), e = (int) floorf(mid + reach); b <= e; b++) {
-        float d = fabsf((float) b - mid) * cs;
-        float q = soft ? 1 - d / (half + 0.5f) : half + 0.5f - d;
-        if (q <= 0) continue;
-        int kk = q >= 1 ? k : (int) (k * (soft ? q * q : q));
-        if (steep) put(b, a, c, kk); else put(a, b, c, kk);
+    if (x0 < 0 || y0 < 0 || y1 < 0) return;
+    float g = dx > 0.001f ? dy / dx : 0, cs = 1.0f / sqrtf(1 + g * g);
+    int a = (int) x0, a1 = std::min(N - 1, (int) x1), lo = 0, hi = N - 1;
+    if (steep) { a = std::max(a, y0_); a1 = std::min(a1, y1_ - 1); } else { lo = y0_; hi = y1_ - 1; }
+    int32_t slope = (int32_t) (g * 65536), mid = (int32_t) ((y0 + g * ((float) a - x0)) * 65536);
+    int32_t csi = (int32_t) (cs * 4096), wide = (int32_t) (reach16[look] * 4096 / cs);
+    const uint16_t *L = lut[look];
+    const int n16 = reach16[look];
+    for (; a <= a1; a++, mid += slope) {
+      int b = std::max(lo, (int) ((mid - wide) >> 16) + 1), e = std::min(hi, (int) ((mid + wide) >> 16));
+      int32_t d = (int32_t) (((int64_t) (((int32_t) b << 16) - mid) * csi) >> 12), dd = csi << 4;    // distance, 16.16
+      if (steep) {
+        for (uint16_t *q = px + a * N + b; b <= e; b++, q++, d += dd) {
+          int i = (d < 0 ? -d : d) >> 12;
+          if (i < n16) *q = brighter(*q, L[i]);
+        }
+      } else {
+        for (uint16_t *q = px + b * N + a; b <= e; b++, q += N, d += dd) {
+          int i = (d < 0 ? -d : d) >> 12;
+          if (i < n16) *q = brighter(*q, L[i]);
+        }
       }
     }
   }
   // thick stroke with round ends (the face)
-  void pill(float x0, float y0, float x1, float y1, float half, uint32_t c) {
-    float dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy, h = half + 1;
-    for (int y = (int) (std::min(y0, y1) - h); y <= (int) (std::max(y0, y1) + h); y++)
-      for (int x = (int) (std::min(x0, x1) - h); x <= (int) (std::max(x0, x1) + h); x++) {
-        float u = l2 > 0 ? std::min(1.0f, std::max(0.0f, ((x - x0) * dx + (y - y0) * dy) / l2)) : 0;
-        float ex = x - x0 - u * dx, ey = y - y0 - u * dy, q = half + 0.5f - sqrtf(ex * ex + ey * ey);
-        if (q > 0) put(x, y, c, q >= 1 ? 256 : (int) (q * 256));
+  void pill(const Pill &s, float half, uint32_t c) {
+    float dx = s.x1 - s.x0, dy = s.y1 - s.y0, l2 = dx * dx + dy * dy, h = half + 1;
+    int ya = std::max(y0_, (int) (std::min(s.y0, s.y1) - h)), yb = std::min(y1_ - 1, (int) (std::max(s.y0, s.y1) + h));
+    for (int y = ya; y <= yb; y++)
+      for (int x = (int) (std::min(s.x0, s.x1) - h); x <= (int) (std::max(s.x0, s.x1) + h); x++) {
+        float u = l2 > 0 ? std::min(1.0f, std::max(0.0f, ((x - s.x0) * dx + (y - s.y0) * dy) / l2)) : 0;
+        float ex = x - s.x0 - u * dx, ey = y - s.y0 - u * dy, d2 = ex * ex + ey * ey;
+        if (d2 >= (half + 0.5f) * (half + 0.5f)) continue;
+        if (d2 <= (half - 0.5f) * (half - 0.5f)) { put(x, y, c, 256); continue; }
+        put(x, y, c, (int) ((half + 0.5f - sqrtf(d2)) * 256));
       }
   }
   void glow(const HzLook &m) {
@@ -87,18 +150,19 @@ struct HzArt {
   }
   // face: 0 normal 1 blink 2 wink 3 big smile; talk = mouth moving; dance = bigger moves
   void draw(int m, float dt, int face, bool talk, bool dance) {
-    if (px == nullptr || bg == nullptr) return;
+    if (px == nullptr || bg == nullptr || w == nullptr) return;
     if (m < 0 || m >= HZ_MOODS) m = 0;
     const HzLook &L = HZ_LOOK[m];
-    if (m != mood) { mood = m; glow(L); }
+    if (m != mood) { mood = m; glow(L); looks(L); memset(w->dirty, 1, sizeof(w->dirty)); }
     float e = std::min(1.0f, dt * 4);
     r += (L.r - r) * e; wave += (L.wave * (dance ? 1.35f : 1.0f) - wave) * e; spike += (L.spike - spike) * e;
     phase += dt * L.speed * (dance ? 1.6f : 1.0f);
     if (phase > 628.3185f) phase -= 628.3185f;               // 100 turns
     beat += dt * (dance ? 6.0f : 1.3f);
     if (beat > 628.3185f) beat -= 628.3185f;
-    memcpy(px, bg, sizeof(uint16_t) * N * N);
-    const int RIB = 12, SEG = 144;
+    static uint8_t wipe[TN][TN];
+    memcpy(wipe, w->dirty, sizeof(wipe)); memset(w->dirty, 0, sizeof(w->dirty));
+    memset(w->head, 0xFF, sizeof(w->head)); nodes = pills = 0;
     static float T[SEG + 1][8];                              // sin/cos of a, 2a, 3a, 5a: no trigonometry per point
     static bool ready = false;
     if (!ready) {
@@ -108,10 +172,7 @@ struct HzArt {
         for (int j = 0; j < 4; j++) { float a = 6.2831853f * mul[j] * i / SEG; T[i][j * 2] = sinf(a); T[i][j * 2 + 1] = cosf(a); }
     }
     for (int k = 0; k < RIB; k++) {
-      float ph = k * 0.52f, qx = 0, qy = 0;
-      bool main = k % 4 == 0;
-      uint32_t c = L.c[k % 3];
-      if (main) c = L.c[0];
+      float ph = k * 0.52f;
       float s3 = sinf(phase + ph), c3 = cosf(phase + ph), s2 = sinf(ph * 0.6f - phase), c2 = cosf(ph * 0.6f - phase);
       float s5 = sinf(ph - 2 * phase), c5 = cosf(ph - 2 * phase);
       for (int i = 0; i <= SEG; i++) {
@@ -120,21 +181,41 @@ struct HzArt {
         float rr = r * (0.80f + 0.033f * k) + wave * (t[4] * c3 + t[5] * s3) * (t[3] * c2 - t[2] * s2) +
                    wave * 0.4f * (t[6] * c5 + t[7] * s5);
         if (spike > 0.5f) rr += spike * (fabsf(fmodf(a * 2.8647890f + k * 0.18f + phase * 0.6366198f, 2.0f) - 1) - 0.5f);
-        float x = N / 2 + rr * t[1], y = N / 2 + rr * t[0];
-        if (i) {
-          if (main) stroke(qx, qy, x, y, 5.0f, c, 92, true);
-          stroke(qx, qy, x, y, main ? 1.3f : 0.65f, c, main ? 250 : 165, false);
-        }
-        qx = x; qy = y;
+        float *X = w->rx[k], *Y = w->ry[k];
+        at(N / 2 + rr * t[1], N / 2 + rr * t[0], X[i], Y[i]);
+        if (i) add(k * SEG + i - 1, X[i - 1], Y[i - 1], X[i], Y[i], k % 4 == 0 ? 7 : 3);
       }
     }
+    pose(m, face, talk, dance);
+    for (int t = 0; t < TN; t++) {
+      y0_ = t * TILE; y1_ = y0_ + TILE;
+      for (int i = 0; i < TN;) {                             // wipe runs of tiles
+        if (!wipe[t][i]) { i++; continue; }
+        int j = i; while (j < TN && wipe[t][j]) j++;
+        for (int y = y0_; y < y1_; y++) memcpy(px + y * N + i * TILE, bg + y * N + i * TILE, sizeof(uint16_t) * (j - i) * TILE);
+        i = j;
+      }
+      for (uint16_t n = w->head[t]; n != 0xFFFF; n = w->next[n]) {
+        int id = w->node[n];
+        if (id >= RIB * SEG) { pill(w->pill[id - RIB * SEG], 7.5f, ink); continue; }
+        int k = id / SEG, i = id % SEG;
+        const float *X = w->rx[k], *Y = w->ry[k];
+        stroke(X[i], Y[i], X[i + 1], Y[i + 1], k % 4 == 0 ? 0 : 1 + k % 3);
+      }
+    }
+  }
+  void pose(int m, int face, bool talk, bool dance) {
     // the face sways a little; it bounces and tilts while dancing
     float amp = m == HZ_SLEEP ? 3 : dance ? 15 : 5;
     float ox = N / 2 + (dance ? 12 * sinf(beat) : 0), oy = N / 2 - 10 + (dance ? -amp * fabsf(cosf(beat)) + amp / 2 : amp * sinf(beat));
     float tilt = dance ? 0.13f * sinf(beat) : 0, ct = cosf(tilt), st = sinf(tilt);
-    uint32_t ink = m == HZ_SLEEP ? 0xC7D2FE : 0xFFFDF0;
+    ink = m == HZ_SLEEP ? 0xC7D2FE : 0xFFFDF0;
     auto ln = [&](float x0, float y0, float x1, float y1) {
-      pill(ox + x0 * ct - y0 * st, oy + x0 * st + y0 * ct, ox + x1 * ct - y1 * st, oy + x1 * st + y1 * ct, 7.5f, ink);
+      if (pills >= PILLS) return;
+      Pill &p = w->pill[pills];
+      at(ox + x0 * ct - y0 * st, oy + x0 * st + y0 * ct, p.x0, p.y0);
+      at(ox + x1 * ct - y1 * st, oy + x1 * st + y1 * ct, p.x1, p.y1);
+      add(RIB * SEG + pills++, p.x0, p.y0, p.x1, p.y1, 9.5f);
     };
     auto bow = [&](float hw, float y, float sag, float skew = 0) {   // mouth line, sag > 0 = smile
       float px0 = -hw, py0 = y;
