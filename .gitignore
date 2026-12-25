@@ -39,3 +39,4 @@ sounds/*.mp3
 .mic_level
 pc_name.txt
 *.bundle
+buddy.json

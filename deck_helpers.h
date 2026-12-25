@@ -131,6 +131,20 @@ static inline std::string deck_bidi_head(const std::string &s) {
   return p == std::string::npos ? deck_bidi(s) : deck_bidi(s.substr(0, p)) + s.substr(p);
 }
 
+// "13:30 \u00B7 <Hebrew> \u00B7 text": every part on its own, so times and separators keep their place
+static inline std::string deck_bidi_parts(const std::string &s) {
+  static const std::string SEP = " \u00B7 ";
+  std::string out;
+  size_t i = 0;
+  for (;;) {
+    size_t p = s.find(SEP, i);
+    out += deck_bidi(s.substr(i, p == std::string::npos ? p : p - i));
+    if (p == std::string::npos) return out;
+    out += SEP;
+    i = p + SEP.size();
+  }
+}
+
 // Weather condition -> Material Design Icon glyph (UTF-8)
 static inline const char *deck_weather_icon(const std::string &c) {
   if (c == "clear-night") return "\U000F0594";      // weather-night

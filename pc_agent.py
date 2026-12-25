@@ -928,6 +928,182 @@ def _layout_has_stats() -> bool:
 _stats_sent = [0.0]
 
 
+# ---------- desk buddy (deck.yaml idle: {buddy: Hezi}): the creature on the panel's idle screen ----------
+# The agent decides its mood, what it says and why; the panel only draws it, so this can change without a reflash.
+HZ_CALM, HZ_HOT, HZ_IV, HZ_SLEEP, HZ_HAPPY, HZ_MUSIC, HZ_TIRED = range(7)      # 7 = worried, decided by the panel (door)
+HZ_OK, HZ_WARN, HZ_BAD, HZ_DIM = range(4)                                       # dot colours of the "why" lines
+HZ_LINES = ["All quiet. Good time to build something.", "Just me and the blinking lights.", "Everything looks fine from here.",
+            "I counted the pixels. All there.", "Nothing is on fire. I checked.", "Drink some water. I would, but I'm electric."]
+_hz: dict = {}
+
+
+def _dur(sec: float) -> str:
+    m = int(sec // 60)
+    return f"{m // 60}h {m % 60:02d}m" if m >= 60 else f"{m} min"
+
+
+def hezi_state(now: float, f: dict) -> dict:
+    """Facts -> {"m": mood, "s": sentence, "w": [[dot, key, value], ...]}. Pure, so it can be tested.
+    f: cpu, ram, gpu_t (-1 = unknown), locked_at, streak (s at the PC without a break), ivt, ivc, new_iv (s since an
+    interview invite came in, or None), jobs (new updates), music (title or "")."""
+    lt = time.localtime(now)
+    left = f["ivt"] - now if f.get("ivt") else None
+    pc = "Locked at " + time.strftime("%H:%M", time.localtime(f["locked_at"])) if f.get("locked_at") else \
+        " · ".join(x for x in (f"CPU {f['cpu']}%" if f["cpu"] >= 0 else "", f"RAM {f['ram']}%" if f["ram"] >= 0 else "") if x) or "On"
+    hot = f["cpu"] >= 85 or f["gpu_t"] >= 82
+    if hot and f["gpu_t"] >= 82:
+        pc = f"CPU {f['cpu']}% · GPU {f['gpu_t']}°"
+    if left is not None and 0 < left <= 1800:
+        mood, say = HZ_IV, f"Interview in {_dur(left + 59)}. You've got this!"
+    elif left is not None and -3600 < left <= 0:
+        mood, say = HZ_IV, "Shh. Interview in progress."
+    elif f.get("locked_at"):
+        mood, say = HZ_SLEEP, "Zzz... wake me when you're back."
+    elif f.get("new_iv") is not None and f["new_iv"] < 1800:
+        mood, say = HZ_HAPPY, "You got an interview invite!"
+    elif hot:
+        mood, say = HZ_HOT, "Phew. Your PC is working hard in there."
+    elif f["streak"] >= 2 * 3600:
+        mood, say = HZ_TIRED, f"{_dur(f['streak'] // 900 * 900)} without a break. Stretch with me?"
+    elif lt.tm_hour < 5:
+        mood, say = HZ_TIRED, "It's late. Even I'm getting sleepy."
+    elif f.get("music"):
+        mood, say = HZ_MUSIC, "Ooh, I like this one."
+    else:
+        mood = HZ_CALM
+        say = "It's Friday evening. Please don't deploy." if lt.tm_wday == 4 and lt.tm_hour >= 15 else \
+            HZ_LINES[(lt.tm_yday * 24 + lt.tm_hour) % len(HZ_LINES)]
+    if left is not None and -3600 < left <= 24 * 3600:
+        t = time.localtime(f["ivt"])
+        second = [HZ_BAD if left <= 1800 else HZ_WARN, "Next", f"{'' if t.tm_yday == lt.tm_yday else time.strftime('%a ', t)}"
+                  f"{time.strftime('%H:%M', t)} · {f.get('ivc') or 'Interview'}"]
+    elif mood == HZ_MUSIC:
+        second = [HZ_OK, "Music", f["music"][:60]]
+    else:
+        n = f.get("jobs", 0)
+        second = [HZ_WARN if n else HZ_OK, "Jobs", f"{n} new update{'' if n == 1 else 's'}" if n else "Nothing new"]
+    return {"m": mood, "s": say, "w": [[HZ_BAD if hot else HZ_DIM if f.get("locked_at") else HZ_OK, "PC", pc], second]}
+
+
+HZ_MORNING = 8                                       # greeting: the panel shows it at once, not only when idle
+HZ_FILE = HERE / "buddy.json"                        # {"greeted": "2026-12-28"}: one greeting a day
+
+
+def hezi_agenda(now: float, d: dict) -> list:
+    """Today's plan from JobMail's data: interviews + calendar events -> [[start, title, is_interview], ...]."""
+    day = time.localtime(now)[:3]
+    out = []
+    for m in d.get("emails", []):
+        t = _jm_ts(m.get("interview_at")) if m.get("category") == "interview" and m.get("interview_at") else 0
+        if t >= now - 900 and time.localtime(t)[:3] == day and all(abs(t - o[0]) >= 1800 for o in out):
+            out.append([t, "Interview: " + _jm_company(m), 1])
+    for e in d.get("events", []):
+        raw = e.get("start")
+        raw = (raw.get("dateTime") or raw.get("date") or "") if isinstance(raw, dict) else str(raw or "")
+        t, title = _jm_ts(raw), str(e.get("summary") or e.get("title") or e.get("subject") or e.get("name") or "").strip()
+        if not t or not title or time.localtime(t)[:3] != day:
+            continue
+        if len(raw) <= 10:                                          # all-day event
+            out.append([0, title, 0])
+        elif t >= now - 900 and all(not o[2] or abs(t - o[0]) >= 1800 for o in out):    # not the interview again
+            out.append([t, title, 0])
+    return sorted(out, key=lambda o: o[0])
+
+
+def hezi_morning(now: float, agenda: list, jobs: int, name: str = "") -> dict:
+    n = len(agenda)
+    say = f"Good morning{', ' + name if name else ''}! " + (
+        "Nothing planned today. Enjoy it." if not n else "One thing on your plan today." if n == 1 else f"{n} things on your plan today.")
+    rows = [[HZ_BAD if iv else HZ_OK, time.strftime("%H:%M", time.localtime(t)) if t else "All day", title[:60]] for t, title, iv in agenda[:3]]
+    if n > 3:
+        rows[2] = [HZ_DIM, "Later", f"and {n - 2} more"]
+    rows.append([HZ_WARN if jobs else HZ_OK, "Jobs", f"{jobs} new update{'' if jobs == 1 else 's'}" if jobs else "Nothing new"])
+    return {"m": HZ_MORNING, "s": say, "w": rows, "g": int(time.strftime("%j", time.localtime(now)))}
+
+
+def _greeted_today(mark: bool = False) -> bool:
+    today = time.strftime("%Y-%m-%d")
+    if mark:
+        HZ_FILE.write_text(json.dumps({"greeted": today}), encoding="utf-8")
+        return True
+    try:
+        return json.loads(HZ_FILE.read_text(encoding="utf-8")).get("greeted") == today
+    except (OSError, ValueError):
+        return False
+
+
+def _input_idle() -> float:
+    """Seconds since the last key press / mouse move on this computer (0 if unknown)."""
+    if IS_MAC:
+        return mac.input_idle()
+    if not IS_WIN:
+        return 0
+    import ctypes
+
+    class LII(ctypes.Structure):
+        _fields_ = [("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_uint)]
+    li = LII(ctypes.sizeof(LII), 0)
+    if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(li)):
+        return 0
+    return ((ctypes.windll.kernel32.GetTickCount() - li.dwTime) & 0xFFFFFFFF) / 1000
+
+
+def _hezi_thread():
+    global _np_ver
+    try:
+        import psutil
+        psutil.cpu_percent(None)
+    except ImportError:
+        psutil = None
+    cpu, locked_at, start, invites, invite_at, sent = [], None, time.time(), None, None, 0.0
+    born, greet_until, away, back = time.time(), 0.0, True, False      # starting with Windows counts as coming back
+    while True:
+        time.sleep(2)
+        try:
+            now = time.time()
+            if psutil:
+                cpu = (cpu + [psutil.cpu_percent(None)])[-12:]
+            locked_at = (locked_at or now) if pc_locked() else None
+            if locked_at or _input_idle() >= 300:         # locked or 5 minutes away = a break
+                start = now
+            with _np_lock:
+                jm, np_, st = dict(_jm), dict(_np), dict(_stats)
+            inv = sum(1 for r in jm.get("r", []) if r[2] == 0 and r[4])
+            if invites is not None and inv > invites:
+                invite_at = now
+            if jm:
+                invites = inv
+            if not inv:
+                invite_at = None                          # you've seen it
+            cur = hezi_state(now, {
+                "cpu": round(sum(cpu) / len(cpu)) if cpu else -1, "ram": round(psutil.virtual_memory().percent) if psutil else -1,
+                "gpu_t": st.get("t", -1), "locked_at": locked_at, "streak": now - start, "ivt": jm.get("ivt"), "ivc": jm.get("ivc"),
+                "new_iv": now - invite_at if invite_at else None, "jobs": jm.get("n", 0),
+                "music": np_.get("t", "") if np_.get("s") == "playing" else ""})
+            # first unlock (or logon) of the morning: say good morning with today's plan, once a day
+            morning = 5 <= time.localtime(now).tm_hour < 12
+            if locked_at:
+                away = True
+            elif away:
+                away, back = False, morning
+            if back and morning and (jm or now - born > 25):
+                back = False
+                if not _greeted_today():
+                    _greeted_today(mark=True)
+                    greet_until = now + 150
+            if now < greet_until and not locked_at:
+                cfg = _cache.get("cfg") or {}
+                cur = hezi_morning(now, hezi_agenda(now, _jm_raw), jm.get("n", 0), str(cfg.get("greeting_name") or ""))
+            with _np_lock:
+                # a new mood or sentence goes out at once; changing numbers at most once a minute (weak Wi-Fi link)
+                if cur != _hz and ((cur["m"], cur["s"]) != (_hz.get("m"), _hz.get("s")) or time.monotonic() - sent >= 60):
+                    _hz.clear(); _hz.update(cur); _np_ver += 1
+                    sent = time.monotonic()
+        except Exception as e:  # noqa: BLE001
+            print("[deck] buddy:", type(e).__name__, e, flush=True)
+            time.sleep(60)
+
+
 def _stats_thread():
     """CPU/RAM (psutil) + NVIDIA GPU load/temp (nvidia-smi) every 2 s; bumps the live version on change."""
     global _np_ver
@@ -1185,6 +1361,8 @@ class Handler(BaseHTTPRequestHandler):
                 if _jm:
                     out["jm"] = dict(_jm)
                 out["air"] = dict(_air)
+                if _hz:
+                    out["hz"] = dict(_hz)
                 if _upd["ask"]:                                 # deckgen.py flash: show the update screen (once)
                     out["up"] = 1
                 out["sbr"] = sound_state()
@@ -2019,6 +2197,7 @@ def main():
     ap.add_argument("--install", action="store_true", help="start automatically at login (Windows or macOS)")
     ap.add_argument("--test", metavar="NAME", help="run one pc tile locally by name (or id)")
     ap.add_argument("--windows", metavar="EXE", help="diagnose: list a program's open windows, e.g. --windows brave.exe")
+    ap.add_argument("--buddy", action="store_true", help="show what the desk buddy would say in the morning, with today's plan")
     ap.add_argument("--jobmail-fields", action="store_true", help="diagnose: field names JobMail sends per update (no content)")
     ap.add_argument("--editor", action="store_true", help="open SmartDeck Editor (the agent must be running)")
     a = ap.parse_args()
@@ -2026,6 +2205,18 @@ def main():
         return install_autostart()
     if a.editor:
         return open_editor()
+    if a.buddy:
+        import urllib.request
+        cfg = load_tiles().get("cfg") or {}
+        with urllib.request.urlopen(str(cfg.get("jobmail") or "").rstrip("/") + "/api/data", timeout=15) as r:
+            d = json.load(r)
+        x = hezi_morning(time.time(), hezi_agenda(time.time(), d), 0, str(cfg.get("greeting_name") or ""))
+        print(x["s"])
+        for _, k, v in x["w"]:
+            print(f"  {k:8} {v}")
+        ev = d.get("events", [])
+        print(f"({len(ev)} calendar events from JobMail; fields: {', '.join(sorted({k for e in ev for k in e})) or '-'})")
+        return
     if a.jobmail_fields:
         import urllib.request
         url = str((load_tiles().get("cfg") or {}).get("jobmail") or "").rstrip("/")
@@ -2064,6 +2255,7 @@ def main():
     port = int(pc.get("port", 8765))
     print(f"SmartDeck PC agent on port {port} - {len(load_layout()['tiles'])} shortcut(s). "
           f"Editor: http://127.0.0.1:{port}/edit  (Ctrl+C to stop)", flush=True)
+    threading.Thread(target=_hezi_thread, name="buddy", daemon=True).start()
     if IS_MAC:
         threading.Thread(target=mac.now_playing_loop, args=(_np_update,), name="now-playing", daemon=True).start()
         threading.Thread(target=mac.volume_loop, args=(_vol_publish, _vol_push), name="volume", daemon=True).start()

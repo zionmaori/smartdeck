@@ -153,6 +153,13 @@ def locked() -> bool:
     return False
 
 
+def input_idle() -> float:
+    """Seconds since the last key press / mouse move (0 without PyObjC)."""
+    if Quartz is None:
+        return 0
+    return float(Quartz.CGEventSourceSecondsSinceLastEventType(Quartz.kCGEventSourceStateHIDSystemState, Quartz.kCGAnyInputEventType))
+
+
 def lock() -> dict:
     """Lock Screen (control+command+Q, same as the Apple menu item)."""
     try:
