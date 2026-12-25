@@ -500,6 +500,22 @@ def load_remote_token() -> str:
     return tok if len(tok) >= 16 else ""
 
 
+def _wts_lock_flag(addr: int) -> int:
+    """SessionFlags out of a WTSINFOEXW at addr: 0 = locked, 1 = unlocked, -1 = unknown. As real structures, because the
+    level-1 part is 8-byte aligned: counting longs lands on SessionState, where 0 means "active", not "locked"."""
+    import ctypes
+
+    class Level1(ctypes.Structure):
+        _fields_ = [("SessionId", ctypes.c_uint32), ("SessionState", ctypes.c_int32), ("SessionFlags", ctypes.c_int32),
+                    ("WinStationName", ctypes.c_uint16 * 33), ("UserName", ctypes.c_uint16 * 21), ("DomainName", ctypes.c_uint16 * 18),
+                    ("LogonTime", ctypes.c_int64), ("ConnectTime", ctypes.c_int64), ("DisconnectTime", ctypes.c_int64),
+                    ("LastInputTime", ctypes.c_int64), ("CurrentTime", ctypes.c_int64), ("Counters", ctypes.c_uint32 * 6)]
+
+    class InfoEx(ctypes.Structure):
+        _fields_ = [("Level", ctypes.c_uint32), ("Data", Level1)]
+    return InfoEx.from_address(addr).Data.SessionFlags
+
+
 def pc_locked() -> bool:
     """True while this Windows session is locked (WTSQuerySessionInformation -> WTSSessionInfoEx flags)."""
     if IS_MAC:
@@ -513,8 +529,8 @@ def pc_locked() -> bool:
         buf, n = ctypes.c_void_p(), wintypes.DWORD()
         if not wts.WTSQuerySessionInformationW(None, sid.value, 25, ctypes.byref(buf), ctypes.byref(n)):   # 25 = WTSSessionInfoEx
             return False
-        try:   # WTSINFOEXW: Level, then WTSINFOEX_LEVEL1_W {SessionId, SessionState, SessionFlags, ...}
-            flags = ctypes.cast(buf, ctypes.POINTER(ctypes.c_long))[3]
+        try:
+            flags = _wts_lock_flag(buf.value)
         finally:
             wts.WTSFreeMemory(buf)
         return flags == 0   # WTS_SESSIONSTATE_LOCK = 0, UNLOCK = 1, UNKNOWN = -1
@@ -2523,6 +2539,7 @@ def main():
     ap.add_argument("--windows", metavar="EXE", help="diagnose: list a program's open windows, e.g. --windows brave.exe")
     ap.add_argument("--buddy", action="store_true", help="show what the desk buddy would say in the morning, with today's plan")
     ap.add_argument("--say", metavar="TEXT", help="buddy's voice: say this on the output chosen in the editor")
+    ap.add_argument("--locked", action="store_true", help="diagnose: does the agent think this computer is locked?")
     ap.add_argument("--outputs", action="store_true", help="list the sound outputs (JSON)")
     ap.add_argument("--play-on", metavar="OUTPUT", help=argparse.SUPPRESS)
     ap.add_argument("--make-speech", help=argparse.SUPPRESS)
@@ -2535,6 +2552,9 @@ def main():
         return install_autostart()
     if a.editor:
         return open_editor()
+    if a.locked:
+        print("locked" if pc_locked() else "not locked")
+        return
     if a.outputs:
         print(json.dumps(list(dict.fromkeys(n for _, n in _outputs())), ensure_ascii=True))
         return
