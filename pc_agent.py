@@ -1207,6 +1207,28 @@ def _make_speech(text: str, wav: str) -> float:
     return len(data) / 2 / 22050
 
 
+def _speech_in_child(text: str, wav: str) -> float:
+    """Voice engines are native code: they run in a separate process, so a crash there can't take the agent down."""
+    r = _self_run(f"--make-speech={text}", "--wav", wav, timeout=90)
+    try:
+        x = json.loads(r.stdout.strip().splitlines()[-1])
+    except (IndexError, ValueError):
+        last = (r.stderr.strip().splitlines() or [f"the voice process stopped (code {r.returncode})"])[-1]
+        raise RuntimeError(last[:200]) from None
+    _voice_note["t"] = x.get("note", "")
+    if x.get("err"):
+        raise RuntimeError(x["err"])
+    return float(x["secs"])
+
+
+def _agent_log(msg: str):
+    try:
+        with (HERE / "agent.log").open("a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg.rstrip() + "\n")
+    except OSError:
+        pass
+
+
 def say(text: str) -> str:
     """Speak on the chosen output; "" when it worked, else why not. The panel's mouth moves along."""
     global _np_ver
@@ -1219,7 +1241,7 @@ def say(text: str) -> str:
             return f"{v['out']} isn't connected"
         wav = str(Path(tempfile.gettempdir()) / "smartdeck_buddy.wav")
         try:
-            secs = _make_speech(text, wav)
+            secs = _speech_in_child(text, wav)
             with _np_lock:
                 _say["seen"].clear()
                 _say.update(k=_say["k"] % 9999 + 1, t=int(secs * 1000))
@@ -1229,8 +1251,10 @@ def say(text: str) -> str:
             if r.returncode:
                 return f"{v['out']} isn't connected" if r.returncode == 3 else (r.stderr.strip().splitlines() or ["playing failed"])[-1][:200]
             return ""
-        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as e:
-            return str(e)[:200]
+        except Exception as e:  # noqa: BLE001 - always give the reason, in the editor and in agent.log
+            import traceback
+            _agent_log("voice: " + traceback.format_exc())
+            return (str(e) if isinstance(e, RuntimeError) else f"{type(e).__name__}: {e}")[:200]
         finally:
             with _np_lock:
                 _say["t"] = 0
@@ -2486,6 +2510,7 @@ def main():
     ap.add_argument("--say", metavar="TEXT", help="buddy's voice: say this on the output chosen in the editor")
     ap.add_argument("--outputs", action="store_true", help="list the sound outputs (JSON)")
     ap.add_argument("--play-on", metavar="OUTPUT", help=argparse.SUPPRESS)
+    ap.add_argument("--make-speech", help=argparse.SUPPRESS)
     ap.add_argument("--wav", help=argparse.SUPPRESS)
     ap.add_argument("--gain", type=float, default=0.7, help=argparse.SUPPRESS)
     ap.add_argument("--jobmail-fields", action="store_true", help="diagnose: field names JobMail sends per update (no content)")
@@ -2500,8 +2525,17 @@ def main():
         return
     if a.play_on:
         sys.exit(play_on_output(a.play_on, a.wav, a.gain))
+    if a.make_speech is not None:
+        out = {}
+        try:
+            out["secs"] = _make_speech(a.make_speech, a.wav)
+        except Exception as e:  # noqa: BLE001
+            out["err"] = f"{type(e).__name__}: {e}"[:200]
+        out["note"] = _voice_note["t"]
+        print(json.dumps(out), flush=True)
+        return
     if a.say:
-        print(say(a.say) or "ok")
+        print(say(a.say) or "ok", _voice_note["t"] and f"(offline voice used: {_voice_note['t']})")
         return
     if a.buddy:
         import urllib.request

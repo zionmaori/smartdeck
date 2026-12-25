@@ -617,7 +617,7 @@ async function saveVoice() {
 $("#vout").onchange = saveVoice; $("#vvol").onchange = saveVoice; $("#vwho").onchange = saveVoice;
 $("#vtest").onclick = async () => {
   $("#vtest").disabled = true; voiceNote("Speaking…");
-  const r = await fetch("/api/voice/test", { method: "POST", body: "{}" }).then((x) => x.json()).catch(() => ({ error: "agent not reachable" }));
+  const r = await fetch("/api/voice/test", { method: "POST", body: "{}" }).then((x) => x.json()).catch(() => ({ error: "the agent stopped answering. Start it again with python pc_agent.py --install" }));
   $("#vtest").disabled = false; voiceNote(r.ok ? (r.note ? "Used the offline voice. " + r.note : "Did you hear him?") : "Didn't work: " + r.error);
 };
 loadVoice();
