@@ -790,6 +790,9 @@ def cmd_build(a):
     jobmail_on = pc_dynamic and bool(cfg.get("jobmail"))
     buddy = (cfg.get("idle") or {}).get("buddy", "Hezi") if pc_dynamic else None      # the creature on the idle screen
     buddy = None if str(buddy).lower() in ("none", "off", "false", "no", "") else str(buddy)
+    # where his picture is on the glass, which is mounted turned (800 x 1280): screen 42, 102 -> panel
+    hz_rot = int(cfg.get("rotation", 90))
+    hz_px, hz_py = {90: (800 - 102 - 576, 42), 270: (102, 1280 - 42 - 576)}.get(hz_rot, (42, 102))
     buddy_move = str((cfg.get("idle") or {}).get("buddy_motion", "on")).lower() not in ("off", "false", "no", "none")
     lock_n = []                     # [(tile number, name)] of the first door lock: Hezi keeps an eye on it
     # deck.yaml layout: desk (default) = one screen, PC section on top + Job updates & Home below, no tabs;
@@ -1972,8 +1975,7 @@ def cmd_build(a):
             {"label": {"id": f"hz_v{k}", "text": "", "text_font": "font_chip", "text_color": Raw("0xE5E7EB"), "x": 130, "y": 0,
                        "width": 408, "height": 27, "long_mode": "DOT"}}], True)
         return [
-            # the character itself is drawn by deck_buddy.h into this picture (576 = HzArt::N)
-            {"canvas": {"id": "hz_cv", "x": 42, "y": 102, "width": 576, "height": 576, "clickable": False}},
+            # the character (576 x 576 at 42, 102) is not an LVGL object: script hz_draw sends it straight to the display
             {"button": {"id": "hz_mute", "x": 1152, "y": 20, "width": 84, "height": 60, "radius": 20, "bg_opa": "TRANSP", "shadow_width": 0,
                         "border_width": 0, "hidden": True, "on_click": [{"lambda":
                             "id(hz_v) = id(hz_v) == 2 ? 1 : 2; id(hz_show)->execute(); deck_net_send(DECK_NET_VOL, 0, \"/buddy/mute\", true);"}],
@@ -2901,7 +2903,8 @@ def cmd_build(a):
                 {"if": {"condition": {"lambda": "return !(id(pc_err).empty() && id(pc_ok_ms) != 0);"},
                         "then": [{"script.execute": "pc_reconnect"}]}}]},
             {"id": "pc_fetch", "then": [{"lambda":
-                f'deck_net_send(DECK_NET_LAYOUT, 0, str_sprintf("{base}/layout?v=%d&m=%d&h=%d", id(pc_ver), id(mu_ver), api::global_api_server->is_connected(true) ? 1 : 0), false);'}]},
+                f'deck_net_send(DECK_NET_LAYOUT, 0, str_sprintf("{base}/layout?v=%d&m=%d&h=%d", id(pc_ver), id(mu_ver), api::global_api_server->is_connected(true) ? 1 : 0)'
+                + (' + (id(hz_perf).empty() ? std::string() : "&f=" + id(hz_perf)), false); id(hz_perf).clear();' if buddy else ', false);')}]},
             {"id": "pc_run", "mode": "queued", "parameters": {"slot": "int"}, "then": [{"if": {
                 "condition": {"lambda": "return slot >= 0 && slot < %d && id(pc_vpop)[slot];" % PC_SLOTS},
                 "then": [{"if": {"condition": {"lambda": "return id(pc_vpop)[slot] == 2;"},
@@ -3093,7 +3096,7 @@ def cmd_build(a):
     ]
     if buddy:
         text_chars.update(buddy)
-        text_chars.update("Good morning! All done. Have a good one. I lost your Wi-Fi. Trying to reconnect. Not answering Zzz,'?()%°0123456789:ZzDoorlockedunlockedPCisoffHome·")
+        text_chars.update("Good morning! All done. Have a good one. I lost your Wi-Fi. Trying to reconnect. Napping until your PC answers. I can't reach the agent on your PC. Agent not answering'?()%°0123456789:ZzDoorlockedunlockedPCisoffHome·")
         vis = lambda i, c: f"lv_obj_set_hidden(id({i}), !({c}));\n"
         ln = lock_n[0][0] if lock_n else None
         phase2_scripts += [
@@ -3101,11 +3104,11 @@ def cmd_build(a):
             {"id": "hz_show", "then": [{"lambda":
                 "int m = id(hz_m); std::string say = id(hz_s); std::vector<std::string> w = id(hz_w);\n"
                 "auto now = id(ha_time).now(); int h = now.is_valid() ? now.hour : 12;\n"
-                "int bad = id(hz_bad);   // 1 Wi-Fi 2 Home Assistant 3 PC just lost 4 PC off (see BUDDY_TICK)\n"
+                "int bad = id(hz_bad);   // 1 Wi-Fi 2 Home Assistant 3 PC agent not answering 4 the same for long / while locked (see BUDDY_TICK)\n"
                 "if (m == 8 && id(hz_t) == 0) { m = 0; say = \"Have a good one.\"; }   // the greeting is over\n"
-                "if (bad >= 3) w = {bad == 3 ? \"2\" : \"3\", \"PC\", bad == 3 ? \"Not answering\" : \"Off or asleep\"};\n"
-                "if (bad == 4) { m = 3; say = \"Zzz... the PC is off.\"; }\n"
-                "if (bad == 3) { m = 9; say = \"I lost your PC. Trying to reconnect.\"; }\n"
+                "if (bad >= 3) w = {bad == 3 ? \"2\" : \"3\", \"PC\", \"Agent not answering\"};\n"
+                "if (bad == 4) { m = 3; say = \"Napping until your PC answers.\"; }\n"
+                "if (bad == 3) { m = 9; say = \"I can't reach the agent on your PC.\"; }\n"
                 "if (bad == 2) { if (m != 2 && m != 3 && m != 8) { m = 9; say = \"I lost Home Assistant. Trying to reconnect.\"; }\n"
                 "  w.push_back(\"2\"); w.push_back(\"Home\"); w.push_back(\"Not connected\"); }\n"
                 "if (bad == 1) { m = 9; say = \"No Wi-Fi. Trying to reconnect.\"; w = {\"2\", \"Wi-Fi\", \"Not connected\"}; }\n"
@@ -3131,18 +3134,20 @@ def cmd_build(a):
                 "}\n"}]},
             # one frame; called up to 30x a second, and only while the idle screen is showing
             {"id": "hz_draw", "then": [{"lambda":
-                "static HzArt art; static uint32_t last = 0, slow = 0; static int busy = 0, was = -1, wasf = -1;\n"
+                "static HzArt art; static uint32_t last = 0, slow = 0; static int busy = 0; static int was = -1, wasf = -1;\n"
                 "uint32_t t0 = millis(); int m = id(hz_face); bool talk = id(hz_talk) != 0;\n"
                 "if (talk && (int32_t) (t0 - id(hz_talk)) > 0) { id(hz_talk) = 0; talk = false; }\n"
                 f"const bool MOVE = {'true' if buddy_move else 'false'};\n"
                 "if (m == 3 && t0 - last < 280 && was == m) return;          // asleep: slow and cheap\n"
                 "if (slow && t0 - last < slow) return;\n"
-                "lv_draw_buf_t *db = lv_canvas_get_draw_buf(id(hz_cv));\n"
+                "const int N = HzArt::N;\n"
                 "if (art.px == nullptr) {\n"
-                "  if (db == nullptr || db->data == nullptr || db->header.stride != HzArt::N * 2) return;\n"
-                "  RAMAllocator<uint16_t> al; art.bg = al.allocate(HzArt::N * HzArt::N);\n"
-                "  if (art.bg == nullptr) return;\n"
-                "  art.px = (uint16_t *) db->data;\n"
+                "  static uint32_t tried = 0; if (tried && t0 - tried < 10000) return; tried = t0 | 1;\n"
+                "  RAMAllocator<uint16_t> al; if (art.bg == nullptr) art.bg = al.allocate(N * N);\n"
+                "  // the DMA needs whole 64-byte cache lines\n"
+                "  if (art.bg != nullptr) { uint8_t *p = (uint8_t *) al.allocate(N * N + 32); if (p) art.px = (uint16_t *) (((uintptr_t) p + 63) & ~(uintptr_t) 63); }\n"
+                "  if (art.px == nullptr) return;\n"
+                f"  art.turn({hz_rot});\n"
                 "}\n"
                 "// blink now and then, a wink or a big smile sometimes, a short dance about twice a minute\n"
                 "static uint32_t face_end = 0, next_face = 0, dance_end = 0, next_dance = 0; static int face = 0;\n"
@@ -3158,11 +3163,15 @@ def cmd_build(a):
                 "float dt = last ? (t0 - last) / 1000.0f : 0.1f; last = t0;\n"
                 "art.draw(m, !MOVE && m != was ? 5.0f : dt > 0.3f ? 0.3f : dt, face, talk, dance);\n"
                 "was = m; wasf = talk ? -1 : face;\n"
-                "lv_obj_invalidate(id(hz_cv));\n"
+                "uint32_t t1 = millis();\n"
+                f"id(panel).draw_pixels_at({hz_px}, {hz_py}, N, N, (const uint8_t *) art.px, display::COLOR_BITNESS_565, false);\n"
                 "uint32_t took = millis() - t0;                             // leave room for touch and network on a slow frame\n"
                 "slow = took > 40 ? took * 2 : 0;\n"
-                "static uint32_t fps_t = 0; if (++busy % 300 == 0) { ESP_LOGI(\"buddy\", \"%.1f frames a second, drawing %u ms\", 300000.0f / (t0 - fps_t), (unsigned) took); }\n"
-                "if (busy % 300 == 0 || fps_t == 0) fps_t = t0;\n"}]},
+                "static uint32_t sum_draw = 0, sum_push = 0; sum_draw += t1 - t0; sum_push += took - (t1 - t0);\n"
+                # real numbers for the agent's log (sent with the next poll): frames a second x10, ms to draw, ms to send
+                "static uint32_t fps_t = 0; if (fps_t == 0 || t0 - fps_t > 20000) { busy = 0; fps_t = t0; sum_draw = sum_push = 0; }\n"
+                "if (++busy == 150) { id(hz_perf) = str_sprintf(\"%u-%u-%u\", (unsigned) (1500000 / std::max<uint32_t>(1, t0 - fps_t)),\n"
+                "    (unsigned) (sum_draw / 150), (unsigned) (sum_push / 150)); busy = 0; fps_t = t0; sum_draw = sum_push = 0; }\n"}]},
             # the buddy button: show him now, at the normal brightness; he dims after clock_after like he always does
             {"id": "hz_open", "then": [{"lambda":
                 "id(hz_man) = true; lv_display_trigger_activity(NULL); id(idle_fill)->execute(); lv_obj_set_hidden(id(idle_clk), false);"}]},
@@ -3263,7 +3272,7 @@ def cmd_build(a):
                        {"id": "hz_t", "type": "uint32_t", "initial_value": "0"}, {"id": "hz_face", "type": "int", "initial_value": "0"},
                        {"id": "hz_v", "type": "int", "initial_value": "0"}, {"id": "hz_k", "type": "int", "initial_value": "0"},
                        {"id": "hz_talk", "type": "uint32_t", "initial_value": "0"}, {"id": "hz_bad", "type": "int", "initial_value": "0"},
-                       {"id": "hz_man", "type": "bool", "initial_value": "false"}] if buddy else []),
+                       {"id": "hz_man", "type": "bool", "initial_value": "false"}, {"id": "hz_perf", "type": "std::string", "initial_value": '""'}] if buddy else []),
                     {"id": "clock_after", "type": "int", "restore_value": True, "initial_value": str(idle_secs(idle.get("clock_after", "5min")))},
                     {"id": "clock_wake", "type": "int", "restore_value": True,
                      "initial_value": str({"tap": 0, "double_tap": 1, "hold": 2, "swipe_up": 3}.get(str(idle.get("clock_wake", "tap")), 0))},
@@ -3404,7 +3413,7 @@ def cmd_build(a):
             *([{"interval": "50ms", "then": [{"lambda": net["dispatch"]}]}] if pc_dynamic else []),   # PC replies
             *([{"interval": "4s", "then": [{"if": {
                 "condition": {"and": [{"wifi.connected": {}}, {"lambda": ("static int off_n = 0; if (id(screen_state) == 2 && ++off_n % 4) return false;   // screen off: still ask every 16 s, the buddy's good morning wakes it\n"
-                                                                      "if (id(screen_state) != 2 && lv_display_get_inactive_time(NULL) < 2500) return false;" if buddy else
+                                                                      "if (id(screen_state) != 2 && id(hz_t) == 0 && lv_display_get_inactive_time(NULL) < 2500) return false;" if buddy else
                                                                       "if (id(screen_state) == 2 || lv_display_get_inactive_time(NULL) < 2500) return false;") + "   // not while touching (the request blocks the UI) or screen off\n"
                                                                      "if (id(pc_fail) > 0) { id(pc_fail)--; return false; } return true;"}]},
                 "then": [{"script.execute": "pc_fetch"}]}}]}] if pc_dynamic else []),
@@ -3428,7 +3437,8 @@ def cmd_build(a):
                 "  auto c = id(backlight).turn_off(); c.perform(); id(lvgl_ui).set_paused(true, false);\n"
                 "}" + BUDDY_TICK}]},
             *([{"interval": "33ms", "then": [{"lambda":
-                "if (!lv_obj_has_flag(id(idle_clk), LV_OBJ_FLAG_HIDDEN) && id(screen_state) < 2) id(hz_draw)->execute();"}]}] if buddy else []),
+                "if (!lv_obj_has_flag(id(idle_clk), LV_OBJ_FLAG_HIDDEN) && id(screen_state) < 2 && lv_obj_has_flag(id(ota_ov), LV_OBJ_FLAG_HIDDEN)"
+                + (" && lv_obj_has_flag(id(ivp_panel), LV_OBJ_FLAG_HIDDEN)" if jobmail_on else "") + ") id(hz_draw)->execute();"}]}] if buddy else []),
             {"interval": "3s", "then": [
                 # green only while Home Assistant itself is connected (state-subscribed client), not log viewers
                 {"lambda": "lv_obj_set_style_bg_color(id(ha_dot), lv_color_hex(api::global_api_server->is_connected(true) "

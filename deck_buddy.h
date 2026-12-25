@@ -1,6 +1,6 @@
 // The desk buddy on the idle screen: ribbons of light with a simple face, drawn straight into one RGB565 picture.
-// One picture instead of many LVGL objects: a frame costs a memcpy + a few thousand short strokes, and only this square
-// is sent to the display. Everything keeps the brighter colour (no alpha sums), so crossing lines never make blobs.
+// The picture is drawn already turned the way the glass is mounted and goes to the display in ONE copy, past LVGL
+// (which would copy it, turn it and copy it again): PSRAM traffic is what limits the frame rate on this board. Everything keeps the brighter colour (no alpha sums), so crossing lines never make blobs.
 #pragma once
 #include <algorithm>
 #include <cmath>
@@ -28,13 +28,19 @@ struct HzArt {
   uint16_t *px = nullptr, *bg = nullptr;    // bg = black + glow of the current mood
   int mood = -1;
   float r = 60, wave = 0, spike = 0, phase = 0, beat = 0;
-  int face_x = 0, face_y = 0;
+  int o0 = 0, ox_ = 1, oy_ = N;            // where screen pixel (x, y) is in the picture
+  void turn(int deg) {
+    if (deg == 90) { o0 = N - 1; ox_ = N; oy_ = -1; }
+    else if (deg == 270) { o0 = (N - 1) * N; ox_ = -N; oy_ = 1; }
+    else if (deg == 180) { o0 = N * N - 1; ox_ = -1; oy_ = -N; }
+    else { o0 = 0; ox_ = 1; oy_ = N; }
+  }
 
   static inline uint16_t rgb(int R, int G, int B) { return (uint16_t) (((R & 0xF8) << 8) | ((G & 0xFC) << 3) | (B >> 3)); }
   // brighter of the two, per channel; k = 0..256
   inline void put(int x, int y, uint32_t c, int k) {
     if ((unsigned) x >= (unsigned) N || (unsigned) y >= (unsigned) N || k <= 0) return;
-    uint16_t &p = px[y * N + x];
+    uint16_t &p = px[o0 + x * ox_ + y * oy_];
     int nr = (int) (((c >> 16) & 255) * k) >> 11, ng = (int) (((c >> 8) & 255) * k) >> 10, nb = (int) ((c & 255) * k) >> 11;
     int pr = p >> 11, pg = (p >> 5) & 63, pb = p & 31;
     p = (uint16_t) ((std::max(nr, pr) << 11) | (std::max(ng, pg) << 5) | std::max(nb, pb));
@@ -116,7 +122,7 @@ struct HzArt {
         if (spike > 0.5f) rr += spike * (fabsf(fmodf(a * 2.8647890f + k * 0.18f + phase * 0.6366198f, 2.0f) - 1) - 0.5f);
         float x = N / 2 + rr * t[1], y = N / 2 + rr * t[0];
         if (i) {
-          if (main) stroke(qx, qy, x, y, 7.0f, c, 84, true);
+          if (main) stroke(qx, qy, x, y, 5.0f, c, 92, true);
           stroke(qx, qy, x, y, main ? 1.3f : 0.65f, c, main ? 250 : 165, false);
         }
         qx = x; qy = y;

@@ -772,7 +772,7 @@ def focus_app_window(exe_name: str) -> bool:
 # Needs:  pip install winrt-Windows.Media.Control  (falls back to media keys / "nothing playing" without it)
 MAX_PLAYLISTS = 6
 _np = {"t": "", "a": "", "s": "none", "app": "", "vol": -1}
-_np_ver = 1
+_np_ver = int(time.time()) % 900000 + 1      # not 1: after a restart the panel must never think it has seen this already
 _np_lock = threading.Lock()
 _np_loop = None             # asyncio loop of the reader thread (WinRT calls are scheduled onto it)
 _APP_NAMES = {"brave": "Brave", "chrome": "Chrome", "msedge": "Edge", "firefox": "Firefox", "spotify": "Spotify"}
@@ -1046,6 +1046,7 @@ def _greeted_today(mark: bool = False) -> bool:
 # ---- his voice: made on this computer (Windows / macOS voices), played on ONE chosen output, never on another one
 _say_lock = threading.Lock()
 _say = {"k": 0, "t": 0, "seen": threading.Event()}
+_perf = {"t": 0.0, "f": 0}
 _panel_ha = {"ok": True, "since": 0.0, "seen": 0.0}      # what the panel says about its Home Assistant connection
 HEB = re.compile(r"[\u0590-\u05FF](?:[\u0590-\u05FF\s\"'\u05F3\u05F4-]*[\u0590-\u05FF])?")
 
@@ -1634,6 +1635,11 @@ class Handler(BaseHTTPRequestHandler):
             if "h" in q:                                        # the panel's own Home Assistant connection
                 ha = q["h"] == "1"
                 _panel_ha.update(seen=time.time(), **({} if ha == _panel_ha["ok"] else {"ok": ha, "since": time.time()}))
+            if re.fullmatch(r"\d+-\d+-\d+", q.get("f", "")):       # how smooth the buddy runs, once in 10 minutes and on change
+                f = [int(x) for x in q["f"].split("-")]
+                if time.time() - _perf["t"] > 600 or abs(f[0] - _perf["f"]) >= 30:
+                    _perf.update(t=time.time(), f=f[0])
+                    _agent_log(f"buddy on the panel: {f[0] / 10:.1f} frames a second (draw {f[1]} ms, send {f[2]} ms)")
             v_ok = q.get("v", "") == str(layout_v(load_layout()))
             if "m" not in q:                                    # firmware without the Music screen
                 if v_ok:
