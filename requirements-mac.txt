@@ -5,3 +5,5 @@ pyobjc-framework-Quartz; sys_platform == "darwin"          # faster keys, Hebrew
 pyobjc-framework-Cocoa; sys_platform == "darwin"           # media keys, front app for modes
 sounddevice                                                # buddy voice: play on the chosen output
 numpy
+miniaudio
+edge-tts                                                   # buddy: natural voices (online, optional)

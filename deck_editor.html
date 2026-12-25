@@ -144,6 +144,7 @@ kbd { background:#0E1324; border:1px solid var(--line); border-radius:6px; paddi
     <div class="top"><h3>Hezi's voice</h3><span class="note" id="vnote">Looking for sound outputs…</span></div>
     <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
       <select id="vout" style="flex:1;min-width:240px" aria-label="Output for Hezi's voice"></select>
+      <select id="vwho" style="width:auto" aria-label="Voice"></select>
       <label style="margin:0;display:flex;gap:10px;align-items:center">Volume <input type="range" id="vvol" min="5" max="100" step="5" style="width:150px"></label>
       <button id="vtest">Test</button>
     </div>
@@ -601,21 +602,23 @@ async function loadVoice() {
   $("#vout").innerHTML = `<option value="">Off (text only)</option>` + names.map((n) =>
     `<option value="${esc(n)}" ${n === voice.out ? "selected" : ""}>${esc(n)}${voice.outs.includes(n) ? "" : " (not connected)"}</option>`).join("");
   $("#vvol").value = voice.vol;
+  $("#vwho").innerHTML = `<option value="">This computer's voice (offline)</option><optgroup label="Natural (online)">` +
+    Object.entries(voice.voices || {}).map(([k, n]) => `<option value="${k}" ${k === voice.who ? "selected" : ""}>${esc(n)}</option>`).join("") + "</optgroup>";
   voiceNote();
 }
 function voiceNote(t) {
   $("#vnote").textContent = t || (voice.mute ? "Muted on the panel. " : "") + "He speaks only on this output. If it isn't connected he stays silent." +
-    (voice.heb ? "" : " No Hebrew voice found, so Hebrew events aren't read out.");
+    (voice.who ? " Natural voice: what he says is sent to Microsoft to be spoken." : voice.heb ? "" : " No Hebrew voice found, so Hebrew events aren't read out.");
 }
 async function saveVoice() {
-  const r = await fetch("/api/voice", { method: "POST", body: JSON.stringify({ out: $("#vout").value, vol: +$("#vvol").value, mute: voice.mute }) }).then((x) => x.json()).catch(() => null);
+  const r = await fetch("/api/voice", { method: "POST", body: JSON.stringify({ out: $("#vout").value, vol: +$("#vvol").value, who: $("#vwho").value, mute: voice.mute }) }).then((x) => x.json()).catch(() => null);
   if (r && r.ok) { Object.assign(voice, r); voiceNote(voice.out ? "Saved. Press Test to hear him." : "Off. He only writes."); } else voiceNote("Couldn't save");
 }
-$("#vout").onchange = saveVoice; $("#vvol").onchange = saveVoice;
+$("#vout").onchange = saveVoice; $("#vvol").onchange = saveVoice; $("#vwho").onchange = saveVoice;
 $("#vtest").onclick = async () => {
   $("#vtest").disabled = true; voiceNote("Speaking…");
   const r = await fetch("/api/voice/test", { method: "POST", body: "{}" }).then((x) => x.json()).catch(() => ({ error: "agent not reachable" }));
-  $("#vtest").disabled = false; voiceNote(r.ok ? "Did you hear him?" : "Didn't work: " + r.error);
+  $("#vtest").disabled = false; voiceNote(r.ok ? (r.note ? "Used the offline voice. " + r.note : "Did you hear him?") : "Didn't work: " + r.error);
 };
 loadVoice();
 $("#revert").onclick = () => load();

@@ -11,3 +11,4 @@ winrt-Windows.Media.Control   # Music screen: now playing (Windows media session
 sounddevice
 numpy
 miniaudio
+edge-tts            # buddy: natural voices (online, optional)

@@ -1051,7 +1051,7 @@ HEB = re.compile(r"[\u0590-\u05FF](?:[\u0590-\u05FF\s\"'\u05F3\u05F4-]*[\u0590-\
 
 
 def voice_cfg(**kw) -> dict:
-    v = {"out": "", "vol": 70, "mute": False, **(_hz_store().get("voice") or {})}
+    v = {"out": "", "vol": 70, "mute": False, "who": "", **(_hz_store().get("voice") or {})}
     if kw:
         v.update(kw)
         _hz_store(voice=v)
@@ -1143,6 +1143,29 @@ def _tts(text: str, heb: bool, wav: str) -> bool:
     raise RuntimeError("no voice on this system")
 
 
+# natural voices: Microsoft's online ones (package edge-tts). The sentence is sent to Microsoft to be spoken, so they are
+# used only when one is chosen in the editor; no internet = the computer's own voice for that sentence.
+NATURAL = {"andrew": ("Andrew, warm and calm", "en-US-AndrewMultilingualNeural", "he-IL-AvriNeural"),
+           "brian": ("Brian, young and cheerful", "en-US-BrianMultilingualNeural", "he-IL-AvriNeural"),
+           "ryan": ("Ryan, British", "en-GB-RyanNeural", "he-IL-AvriNeural"),
+           "ava": ("Ava, bright", "en-US-AvaMultilingualNeural", "he-IL-HilaNeural"),
+           "emma": ("Emma, friendly", "en-US-EmmaMultilingualNeural", "he-IL-HilaNeural")}
+_voice_note = {"t": ""}                               # why the last sentence used the backup voice
+
+
+def _tts_natural(text: str, heb: bool, who: str, wav: str):
+    import asyncio
+    import wave
+    import edge_tts
+    import miniaudio
+    mp3 = wav + ".mp3"
+    asyncio.run(asyncio.wait_for(edge_tts.Communicate(text, NATURAL[who][2 if heb else 1]).save(mp3), 20))
+    pcm = miniaudio.decode_file(mp3, output_format=miniaudio.SampleFormat.SIGNED16, nchannels=1, sample_rate=22050)
+    with wave.open(wav, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(22050)
+        w.writeframes(pcm.samples.tobytes())
+
+
 def _speech_parts(text: str) -> list:
     """Split into [(is_hebrew, text)] so every language gets its own voice."""
     out, i = [], 0
@@ -1155,9 +1178,21 @@ def _speech_parts(text: str) -> list:
 def _make_speech(text: str, wav: str) -> float:
     import tempfile
     import wave
-    data = b""
+    data, who = b"", voice_cfg()["who"]
+    _voice_note["t"] = ""
     with tempfile.TemporaryDirectory() as d:
-        for i, (heb, part) in enumerate(_speech_parts(text)):
+        if who in NATURAL:
+            try:
+                for i, (heb, part) in enumerate(_speech_parts(text)):
+                    f = str(Path(d) / f"n{i}.wav")
+                    _tts_natural(part, heb, who, f)
+                    with wave.open(f, "rb") as w:
+                        data += w.readframes(w.getnframes())
+            except Exception as e:  # noqa: BLE001 - offline, service changed, package missing: use the computer's voice
+                data = b""
+                _voice_note["t"] = "pip install edge-tts first" if isinstance(e, ImportError) else f"{type(e).__name__}: {e}"[:150]
+                print("[deck] natural voice:", _voice_note["t"], flush=True)
+        for i, (heb, part) in enumerate([] if data else _speech_parts(text)):
             f = str(Path(d) / f"{i}.wav")
             if not _tts(part, heb, f):
                 if not heb:
@@ -1627,7 +1662,7 @@ class Handler(BaseHTTPRequestHandler):
                 heb = _tts("", True, "")
             except (OSError, RuntimeError, subprocess.SubprocessError):
                 heb = False
-            return self._reply(200, {**v, "outs": outs, "heb": heb})
+            return self._reply(200, {**v, "outs": outs, "heb": heb, "voices": {k: n[0] for k, n in NATURAL.items()}})
         if path == "/api/icons":
             return self._reply(200, icon_table())
         if path == "/api/entities":
@@ -1767,12 +1802,13 @@ class Handler(BaseHTTPRequestHandler):
             print(f"[deck] layout saved (v{d['version']}, {len(d['tiles'])} tiles)", flush=True)
             return self._reply(200, {"ok": True, "version": d["version"]})
         if path == "/api/voice":
-            v = voice_cfg(out=str(data.get("out", ""))[:200], vol=max(5, min(100, int(data.get("vol", 70)))), mute=bool(data.get("mute")))
+            v = voice_cfg(out=str(data.get("out", ""))[:200], vol=max(5, min(100, int(data.get("vol", 70)))), mute=bool(data.get("mute")),
+                          who=data.get("who") if data.get("who") in NATURAL else "")
             return self._reply(200, {"ok": True, **v})
         if path == "/api/voice/test":
             name = str((_cache.get("cfg") or {}).get("greeting_name") or "")
             err = say(f"Hi{' ' + name if name else ''}! This is {(_cache.get('cfg') or {}).get('idle', {}).get('buddy') or 'Hezi'}. Can you hear me?")
-            return self._reply(200, {"ok": not err, "error": err})
+            return self._reply(200, {"ok": not err, "error": err, "note": _voice_note["t"]})
         if path == "/api/test":
             return self._run(data.get("name", "test"), data.get("action") or {})
         if path == "/api/browse":

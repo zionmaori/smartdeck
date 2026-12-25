@@ -140,7 +140,9 @@ A PC that stops answering without being locked first turns him red for 30 minute
 **Voice.** Open the editor (http://localhost:8765/edit), pick an output under "Hezi's voice" and press Test. He speaks only on that output, whatever Windows is
 using; if it isn't connected he stays silent. He says good morning, announces an interview 15 minutes ahead, a new invite and a lost Home Assistant connection.
 He keeps quiet during calls and interviews, while the PC is locked, and from 23:00 to 07:00 (except the good morning). The speaker button on his screen mutes him.
-Hebrew events are read out only if a Hebrew voice is installed (Windows: Settings > Time & language > Speech > Add voices).
+Next to the output you choose the voice: this computer's own (offline) or a natural one (online, `pip install edge-tts`). With a natural voice every sentence,
+including event and company names, is sent to Microsoft to be spoken; without internet he falls back to the computer's voice. Natural voices include Hebrew.
+With the offline voice, Hebrew events are read out only if a Hebrew voice is installed (Windows: Settings > Time & language > Speech > Add voices).
 
 In `deck.yaml`, `idle: {buddy: Hezi}` renames him (`off` = plain clock) and `buddy_motion: off` stops the movement; flash again after changing them.
 `python pc_agent.py --buddy` shows today's good morning, `--say "text"` tests the voice. His sentences and rules live in `hezi_state()` in `pc_agent.py`
