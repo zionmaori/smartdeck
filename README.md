@@ -121,7 +121,7 @@ template:
 
 ## Hezi, the desk buddy
 
-When nobody touches the panel for a while (`idle: clock_after`), Hezi takes over the screen: ribbons of light with a simple face, a big clock, what he thinks, and why.
+When nobody touches the panel for a while (`idle: clock_after`), Hezi takes over the screen (or tap the **Hezi** button next to the PC switch): ribbons of light with a simple face, a big clock, what he thinks, and why.
 
 | Colour and face | When |
 | --- | --- |

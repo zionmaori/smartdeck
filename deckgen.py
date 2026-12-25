@@ -1117,7 +1117,7 @@ def cmd_build(a):
 
     mode_bar = []
     if pc_dynamic:
-        icon_glyphs.update(glyph(g) for g in ("code-braces", "controller", "party-popper", "monitor", "swap-horizontal", "home"))
+        icon_glyphs.update(glyph(g) for g in ("code-braces", "controller", "party-popper", "monitor", "swap-horizontal", "home", "emoticon-happy-outline"))
         MODE_PATH = ["/mode/auto", "/mode/0", "/mode/1"] if desk else [f"/mode/{k}" for k in range(3)]
 
         def mode_btn(k, g, name):
@@ -1158,6 +1158,16 @@ def cmd_build(a):
                                           mode_btn(2, "party-popper", "Fun")]) + [
                                          {"label": {"id": "md_why", "text": "", "text_font": "font_t14" if desk else "font_sm",
                                                     "text_color": Raw(C_MUTED), "pad_left": 10, "flex_grow": 1, "long_mode": "DOT"}},
+                                         *([{"button": {      # the desk buddy, now (instead of after clock_after)
+                                             "id": "hz_btn", "height": 44 if desk else 50, "width": "SIZE_CONTENT", "radius": 25,
+                                             "styles": "nav_style", "pad_left": 16, "pad_right": 18, "pad_top": 0, "pad_bottom": 0,
+                                             "border_width": 1, "border_color": Raw("0xFFFFFF"), "border_opa": "12%",
+                                             "layout": {"type": "FLEX", "flex_flow": "ROW", "flex_align_main": "CENTER",
+                                                        "flex_align_cross": "CENTER", "flex_align_track": "CENTER", "pad_column": 9},
+                                             "widgets": [{"label": {"text": glyph("emoticon-happy-outline"), "text_font": "icon_s" if desk else "icon_chip",
+                                                                    "text_color": Raw("0xFFD43B")}},
+                                                         {"label": {"text": bidi(buddy)[:12], "text_font": "font_tile" if desk else "font_chip"}}],
+                                             "on_click": [{"script.execute": "hz_open"}]}}] if buddy else []),
                                          {"button": {
                                              "id": "pc_sw", "hidden": not desk, "height": 44 if desk else 50, "width": "SIZE_CONTENT", "radius": 25,
                                              "styles": "nav_style", "pad_left": 18, "pad_right": 18, "pad_top": 0, "pad_bottom": 0,
@@ -3153,6 +3163,9 @@ def cmd_build(a):
                 "slow = took > 40 ? took * 2 : 0;\n"
                 "static uint32_t fps_t = 0; if (++busy % 300 == 0) { ESP_LOGI(\"buddy\", \"%.1f frames a second, drawing %u ms\", 300000.0f / (t0 - fps_t), (unsigned) took); }\n"
                 "if (busy % 300 == 0 || fps_t == 0) fps_t = t0;\n"}]},
+            # the buddy button: show him now, at the normal brightness; he dims after clock_after like he always does
+            {"id": "hz_open", "then": [{"lambda":
+                "id(hz_man) = true; lv_display_trigger_activity(NULL); id(idle_fill)->execute(); lv_obj_set_hidden(id(idle_clk), false);"}]},
             # good morning: wake the screen, close whatever is open and show the plan; back to the buttons after 2 minutes
             {"id": "hz_greet", "then": [
                 {"lambda": "for (auto *o : {" + ", ".join(f"id({x})" for x in popup_ids) + "}) lv_obj_set_hidden(o, true);"},
@@ -3162,7 +3175,7 @@ def cmd_build(a):
         # once a second: is a connection lost (after a grace time)? + the end of the good morning screen
         BUDDY_TICK = (
             "\n{ bool vis = !lv_obj_has_flag(id(idle_clk), LV_OBJ_FLAG_HIDDEN) && id(screen_state) < 2;\n"
-            "  if (!vis) { if (id(hz_t)) id(hz_t) = 0; }\n"
+            "  if (!vis) { id(hz_man) = false; if (id(hz_t)) id(hz_t) = 0; }\n"
             "  else if (id(hz_t) && millis() - id(hz_t) > 120000) { id(hz_t) = 0; lv_obj_set_hidden(id(idle_clk), true); lv_display_trigger_activity(NULL); }\n"
             "  if (id(hz_t)) lv_display_trigger_activity(NULL);   // stay bright while saying good morning\n"
             "  static int wf = 0, ha = 0, up = 0; up++;\n"
@@ -3249,7 +3262,8 @@ def cmd_build(a):
                        {"id": "hz_w", "type": "std::vector<std::string>"}, {"id": "hz_g", "type": "int", "initial_value": "0"},
                        {"id": "hz_t", "type": "uint32_t", "initial_value": "0"}, {"id": "hz_face", "type": "int", "initial_value": "0"},
                        {"id": "hz_v", "type": "int", "initial_value": "0"}, {"id": "hz_k", "type": "int", "initial_value": "0"},
-                       {"id": "hz_talk", "type": "uint32_t", "initial_value": "0"}, {"id": "hz_bad", "type": "int", "initial_value": "0"}] if buddy else []),
+                       {"id": "hz_talk", "type": "uint32_t", "initial_value": "0"}, {"id": "hz_bad", "type": "int", "initial_value": "0"},
+                       {"id": "hz_man", "type": "bool", "initial_value": "false"}] if buddy else []),
                     {"id": "clock_after", "type": "int", "restore_value": True, "initial_value": str(idle_secs(idle.get("clock_after", "5min")))},
                     {"id": "clock_wake", "type": "int", "restore_value": True,
                      "initial_value": str({"tap": 0, "double_tap": 1, "hold": 2, "swipe_up": 3}.get(str(idle.get("clock_wake", "tap")), 0))},
@@ -3404,7 +3418,8 @@ def cmd_build(a):
                 f"  id(screen_state) = 1; auto c = id(backlight).turn_on(); c.set_brightness({int(idle.get('dim_brightness', 15)) / 100:.2f}f); c.perform();\n"
                 "}\n"
                 "if (id(clock_after) > 0 && idle >= (uint32_t) id(clock_after) && id(screen_state) < 2 && !id(air_on)\n"
-                "    && lv_obj_has_flag(id(idle_clk), LV_OBJ_FLAG_HIDDEN)) {\n"
+                "    && (lv_obj_has_flag(id(idle_clk), LV_OBJ_FLAG_HIDDEN)" + (" || id(hz_man)" if buddy else "") + ")) {\n"
+                + ("  id(hz_man) = false;\n" if buddy else "") +
                 "  id(idle_fill)->execute(); lv_obj_set_hidden(id(idle_clk), false);\n"
                 "  auto c = id(backlight).turn_on(); c.set_brightness(std::max(0.08f, id(screen_bri) / 300.0f)); c.perform();\n"
                 "}\n"
