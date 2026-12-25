@@ -1167,8 +1167,13 @@ def _tts_natural(text: str, heb: bool, who: str, wav: str):
         w.writeframes(pcm.samples.tobytes())
 
 
+SPOKEN = {"Hezi": "חזי"}                             # written one way, said another (English voices have no ח)
+
+
 def _speech_parts(text: str) -> list:
     """Split into [(is_hebrew, text)] so every language gets its own voice."""
+    for w, said in SPOKEN.items():
+        text = re.sub(rf"\b{w}\b", said, text)
     out, i = [], 0
     for m in HEB.finditer(text):
         out += [(False, text[i:m.start()]), (True, m.group())]
@@ -1198,7 +1203,8 @@ def _make_speech(text: str, wav: str) -> float:
             if not _tts(part, heb, f):
                 if not heb:
                     raise RuntimeError("no English voice installed in Windows")
-                if not _tts("an event in Hebrew", False, f):
+                name = next((w for w, said in SPOKEN.items() if part.startswith(said)), "")     # no Hebrew voice here
+                if not _tts(name or "an event in Hebrew", False, f):
                     continue
             with wave.open(f, "rb") as w:
                 data += w.readframes(w.getnframes())
@@ -1837,7 +1843,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._reply(200, {"ok": True, **v})
         if path == "/api/voice/test":
             name = str((_cache.get("cfg") or {}).get("greeting_name") or "")
-            err = say(f"Hi{' ' + name if name else ''}! This is {(_cache.get('cfg') or {}).get('idle', {}).get('buddy') or 'Hezi'}. Can you hear me?")
+            who = str(((_cache.get("cfg") or {}).get("idle") or {}).get("buddy") or "Hezi")
+            who = SPOKEN.get(who, who)
+            # a Hebrew name gets its own short sentence, so one voice says it properly
+            err = say(f"Hi{' ' + name if name else ''}! " + (f"{who} כאן. " if HEB.search(who) else f"This is {who}. ") + "Can you hear me?")
             return self._reply(200, {"ok": not err, "error": err, "note": _voice_note["t"]})
         if path == "/api/test":
             return self._run(data.get("name", "test"), data.get("action") or {})

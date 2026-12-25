@@ -135,6 +135,8 @@ When nobody touches the panel for a while (`idle: clock_after`), Hezi takes over
 | Dim yellow, half-closed eyes | 2 hours at the PC without a 5 minute break, or after midnight |
 | Red, angry | Wi-Fi, Home Assistant or the PC is lost, JobMail needs you, or a door lock is open between 23:00 and 06:00 |
 
+In Game mode the panel never goes idle: no dimming, no idle screen, no switching off. The Hezi button still brings him up.
+
 A PC that stops answering without being locked first turns him red for 30 minutes, then he goes to sleep.
 
 **Voice.** Open the editor (http://localhost:8765/edit), pick an output under "Hezi's voice" and press Test. He speaks only on that output, whatever Windows is

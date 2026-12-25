@@ -2646,7 +2646,7 @@ def cmd_build(a):
                "  } }\n" if buddy else "") +
             "{ JsonObject md = doc[\"md\"].as<JsonObject>();\n"
             "  if (!md.isNull()) {\n"
-            "    int a = md[\"a\"] | 0; JsonArray mn = md[\"n\"].as<JsonArray>();\n"
+            "    int a = md[\"a\"] | 0; id(md_game) = a == 1; JsonArray mn = md[\"n\"].as<JsonArray>();\n"
             "    lv_obj_t *mb[3] = {id(md_0), id(md_1), id(md_2)}; lv_obj_t *ml[3] = {id(md_0_lbl), id(md_1_lbl), id(md_2_lbl)};\n"
             + ("    bool pin = (md[\"p\"] | 0) != 0; (void) ml;   // desk: Default / Work / Game\n"
                "    std::string name = (!mn.isNull() && a < (int) mn.size()) ? std::string(mn[a] | \"\") : std::string(a == 1 ? \"Game\" : \"Work\");\n"
@@ -3267,6 +3267,7 @@ def cmd_build(a):
                     {"id": "dim_after", "type": "int", "restore_value": True, "initial_value": str(idle_secs(idle.get("dim_after", "0")))},
                     {"id": "off_after", "type": "int", "restore_value": True, "initial_value": str(idle_secs(idle.get("off_after", "0")))},
                     {"id": "screen_state", "type": "int", "initial_value": "0"},
+                    {"id": "md_game", "type": "bool", "initial_value": "false"},
                     *([{"id": "hz_m", "type": "int", "initial_value": "0"}, {"id": "hz_s", "type": "std::string", "initial_value": '""'},
                        {"id": "hz_w", "type": "std::vector<std::string>"}, {"id": "hz_g", "type": "int", "initial_value": "0"},
                        {"id": "hz_t", "type": "uint32_t", "initial_value": "0"}, {"id": "hz_face", "type": "int", "initial_value": "0"},
@@ -3423,6 +3424,14 @@ def cmd_build(a):
                 "  if (lv_obj_has_flag(id(ota_ov), LV_OBJ_FLAG_HIDDEN)) shown = 0;\n"
                 "  else if (++shown > 180) { shown = 0; lv_obj_set_hidden(id(ota_ov), true); } }\n"
                 "uint32_t idle = lv_display_get_inactive_time(NULL) / 1000;\n"
+                + ("{ // Game mode: never dim, never show the idle screen, never switch off (while the PC is really there)\n"
+                   "  static uint32_t game_end = 0;   // when it ends, the idle time starts from zero\n"
+                   "  if (id(md_game) && id(pc_ok_ms) && millis() - id(pc_ok_ms) < 90000) {\n"
+                   "    game_end = millis() | 1; idle = 0;\n"
+                   "    bool on = !lv_obj_has_flag(id(idle_clk), LV_OBJ_FLAG_HIDDEN)" + (" && !id(hz_man) && id(hz_t) == 0" if buddy else "") + ";\n"
+                   "    if (on || id(screen_state) != 0) { lv_obj_set_hidden(id(idle_clk), true); id(screen_wake)->execute(); }\n"
+                   "  } else if (game_end) { idle = std::min(idle, (millis() - game_end) / 1000); }\n"
+                   "}\n" if pc_dynamic else "") +
                 "if (id(screen_state) == 0 && id(dim_after) > 0 && idle >= (uint32_t) id(dim_after)) {\n"
                 f"  id(screen_state) = 1; auto c = id(backlight).turn_on(); c.set_brightness({int(idle.get('dim_brightness', 15)) / 100:.2f}f); c.perform();\n"
                 "}\n"
