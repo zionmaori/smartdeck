@@ -31,6 +31,7 @@ Token: secrets.yaml -> pc_token (same file the firmware build uses).
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import hmac
 import json
@@ -1591,6 +1592,7 @@ def home_turn(cfg: dict, conv: str | None, go: threading.Event, state) -> dict:
     except ImportError:
         raise HomeError("Run: pip install websockets") from None
     mic = ws = None
+    net = contextlib.ExitStack()                              # newer websockets wants connect() used as a context manager
     stop = threading.Event()                                  # no more microphone
 
     def ask(n: int, **msg) -> dict:
@@ -1625,7 +1627,7 @@ def home_turn(cfg: dict, conv: str | None, go: threading.Event, state) -> dict:
 
     try:
         try:
-            ws = connect(cfg["url"], open_timeout=8, max_size=None)
+            ws = net.enter_context(connect(cfg["url"], open_timeout=8, max_size=None))
             json.loads(ws.recv(timeout=8))                    # auth_required
             ws.send(json.dumps({"type": "auth", "access_token": cfg["token"]}))
             if json.loads(ws.recv(timeout=8)).get("type") != "auth_ok":
@@ -1681,18 +1683,15 @@ def home_turn(cfg: dict, conv: str | None, go: threading.Event, state) -> dict:
         stop.set()
         if mic:
             mic.close()
-        if ws:
-            try:
-                ws.close()
-            except (WebSocketException, OSError):
-                pass
+        with contextlib.suppress(WebSocketException, OSError):
+            net.close()
 
 
 def _home_problem(code: str, message: str) -> str:
     _agent_log(f"home: {code}: {message}")
     if code == "stt-no-text-recognized":
         return "I didn't catch that. Try again."
-    if code.startswith("stt-") or code == "pipeline-not-found":
+    if code.startswith("stt-") or code == "pipeline-not-found" or "speech-to-text" in message:
         return "Home Assistant can't turn speech into text yet. Check its voice assistant."
     return _short(_plain(message) or "Home Assistant couldn't do that.", 160)
 
