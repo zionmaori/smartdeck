@@ -631,7 +631,6 @@ def mic_mute(mode: str = "toggle", device: str = "") -> bool:
         return mode != "unmute"
     try:
         import comtypes
-        from ctypes import POINTER, cast
         from comtypes import CLSCTX_ALL
         from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
     except ImportError:
@@ -653,7 +652,7 @@ def mic_mute(mode: str = "toggle", device: str = "") -> bool:
                 raise RuntimeError(f"no microphone matching {device!r}; found: {', '.join(names) or 'none'}")
         else:
             target = enum.GetDefaultAudioEndpoint(1, 0)  # eCapture, eConsole
-        vol = cast(target.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None), POINTER(IAudioEndpointVolume))
+        vol = target.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None).QueryInterface(IAudioEndpointVolume)
         muted = bool(vol.GetMute())
         new = {"mute": True, "unmute": False}.get(mode, not muted)
         vol.SetMute(int(new), None)
@@ -796,11 +795,11 @@ _APP_NAMES = {"brave": "Brave", "chrome": "Chrome", "msedge": "Edge", "firefox":
 
 
 def _vol_iface():
-    from ctypes import POINTER, cast
+    # QueryInterface, never ctypes.cast(): a cast pointer isn't counted, gets released twice and crashes the agent minutes later
     from comtypes import CLSCTX_ALL
     from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
     dev = AudioUtilities.GetDeviceEnumerator().GetDefaultAudioEndpoint(0, 1)   # eRender, eMultimedia
-    return cast(dev.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None), POINTER(IAudioEndpointVolume))
+    return dev.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None).QueryInterface(IAudioEndpointVolume)
 
 
 _panel_ip = ""              # where /layout polls come from; volume changes are pushed there
@@ -1069,7 +1068,7 @@ HEB = re.compile(r"[\u0590-\u05FF](?:[\u0590-\u05FF\s\"'\u05F3\u05F4-]*[\u0590-\
 
 
 def voice_cfg(**kw) -> dict:
-    v = {"out": "", "vol": 70, "mute": False, "who": "", "open": "ctrl+alt+space", "dictate": "right ctrl", **(_hz_store().get("voice") or {})}
+    v = {"out": "", "vol": 70, "mute": False, "who": "", "open": "", "dictate": "right ctrl", **(_hz_store().get("voice") or {})}
     if kw:
         v.update(kw)
         _hz_store(voice=v)
@@ -1306,7 +1305,9 @@ def hezi_spoken(x: dict) -> str:
     return " ".join(out)
 
 
-# ---- "Talk to Claude" on the buddy's screen: opens the Claude desktop app's quick box and holds its dictation key
+# ---- "Talk to Claude" on the buddy's screen: opens a new chat in the Claude desktop app (its own claude:// link; the small
+# quick box hides itself as soon as anything else gets the focus) and holds its dictation key
+CLAUDE_NEW = "claude://claude.ai/new"
 # (Settings > Desktop app > Quick write > Dictate anywhere). The app does the listening; this only presses the keys.
 TK_IDLE, TK_OPEN, TK_LISTEN, TK_SEND, TK_DONE, TK_FAIL = range(6)
 TALK_MAX = 120                                       # forgotten: stop by itself, send nothing
@@ -1362,32 +1363,73 @@ def _input_mark() -> tuple:
     return li.dwTime, ctypes.windll.user32.GetClipboardSequenceNumber()
 
 
+def _cursor() -> tuple:
+    import ctypes
+    from ctypes import wintypes
+    pt = wintypes.POINT()
+    ctypes.windll.user32.GetCursorPos(ctypes.byref(pt))
+    return pt.x, pt.y
+
+
 def _wait_text(limit: float) -> bool:
-    """After the key is let go the app turns the speech into text and types it: wait until that has come and gone quiet."""
+    """After the key is let go the app turns the speech into text and types it: wait until that has come and gone quiet.
+    Moving the mouse also counts as input for Windows, so changes that come with a moved pointer are ignored."""
     time.sleep(0.2)
     start = time.monotonic()
-    mark, got, quiet = _input_mark(), False, start
+    mark, pos, got, quiet = _input_mark(), _cursor(), False, start
     while time.monotonic() - start < limit:
-        time.sleep(0.1)
-        cur = _input_mark()
+        time.sleep(0.05)
+        cur, at = _input_mark(), _cursor()
         if cur != mark:
-            mark, got, quiet = cur, True, time.monotonic()
+            if at == pos or cur[1] != mark[1]:
+                got, quiet = True, time.monotonic()
+            mark = cur
         elif got and time.monotonic() - quiet >= 1.0 and time.monotonic() - start >= 1.5:
             return True
+        pos = at
     return got
+
+
+def _focus(hwnd) -> bool:
+    """Bring that very window back to the front if something else is there now."""
+    u32 = _user32()
+    if hwnd and u32.GetForegroundWindow() != hwnd and not _in_claude():
+        if u32.IsIconic(hwnd):
+            u32.ShowWindow(hwnd, 9)                       # SW_RESTORE
+        u32.keybd_event(0x12, 0, 0, 0)                    # tap Alt so Windows allows the focus change
+        u32.keybd_event(0x12, 0, 2, 0)
+        u32.SetForegroundWindow(hwnd)
+        time.sleep(0.4)
+    return _in_claude()
+
+
+def _open_claude(shortcut: str):
+    """New chat in the main window (or the user's own shortcut). Returns the window, or None."""
+    for _ in range(2):
+        if shortcut:
+            press_combo(shortcut)
+        else:
+            os.startfile(CLAUDE_NEW)                      # starts the app too if it isn't running
+        time.sleep(0.5)
+        end = time.monotonic() + (3 if shortcut else 10)
+        while not _in_claude() and time.monotonic() < end:
+            time.sleep(0.1)
+        if _in_claude():
+            time.sleep(0.4 if shortcut else 1.5)          # the new chat's text box needs a moment
+            return _user32().GetForegroundWindow()
+    return None
 
 
 def _mic_muted() -> bool:
     if not IS_WIN:
         return False
     import comtypes
-    from ctypes import POINTER, cast
     from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
     comtypes.CoInitialize()
 
     def ask() -> bool:                                    # own function: every COM object is gone before CoUninitialize
         dev = AudioUtilities.GetDeviceEnumerator().GetDefaultAudioEndpoint(1, 0)
-        return bool(cast(dev.Activate(IAudioEndpointVolume._iid_, comtypes.CLSCTX_ALL, None), POINTER(IAudioEndpointVolume)).GetMute())
+        return bool(dev.Activate(IAudioEndpointVolume._iid_, comtypes.CLSCTX_ALL, None).QueryInterface(IAudioEndpointVolume).GetMute())
     try:
         return ask()
     finally:
@@ -1398,22 +1440,14 @@ def _talk_run():
     v = voice_cfg()
     held = False
     try:
-        for k in (v["open"] + "+" + v["dictate"]).split("+"):
+        for k in "+".join(x for x in (v["open"], v["dictate"]) if x).split("+"):
             if VK.get(k.strip().lower()) is None:
                 return _talk_set(TK_FAIL, f"I don't know the key '{k.strip()}'. Check the editor.")
         if _mic_muted():
             return _talk_set(TK_FAIL, "Your mic is muted. Unmute it and try again.")
-        for _ in range(2):                                # the shortcut also closes the box if it was open already
-            press_combo(v["open"])
-            end = time.monotonic() + 3
-            time.sleep(0.5)
-            while not _in_claude() and time.monotonic() < end:
-                time.sleep(0.1)
-            if _in_claude():
-                break
-        else:
-            return _talk_set(TK_FAIL, "Claude didn't open. Is the desktop app running?")
-        time.sleep(0.4)
+        win = _open_claude(v["open"])
+        if not win:
+            return _talk_set(TK_FAIL, "Claude didn't open. Is the desktop app installed?")
         if _talk["want"] == "cancel":
             return _talk_set(TK_IDLE)
         _hold(v["dictate"], True)
@@ -1427,16 +1461,19 @@ def _talk_run():
         want = _talk["want"]
         if want == "send":
             _talk_set(TK_SEND)
+        before = _front_exe()                             # program names only, for the log
+        _focus(win)                                       # the words go to whatever is in front
         _hold(v["dictate"], False)
         held = False
-        got = _wait_text(15 if want == "send" else 6)
+        got = _wait_text(12 if want == "send" else 6)
+        after = _front_exe()
+        _agent_log(f"talk: {want}, in front: {before or '?'} -> {after or '?'}, words {'seen' if got else 'not seen'}")
         if want == "send":
-            if not got:
-                return _talk_set(TK_FAIL, "I didn't get any words. Is the right mic selected?")
-            if not _in_claude():
-                return _talk_set(TK_FAIL, "Another window came to the front, so I didn't send it.")
-            press_combo("enter")
-            return _talk_set(TK_DONE, "Sent. The answer is on your PC.")
+            if not _focus(win):
+                return _talk_set(TK_FAIL, "Claude's window went away, so I didn't send it.")
+            press_combo("enter")                          # on an empty box this does nothing
+            return _talk_set(TK_DONE, "Sent. The answer is on your PC.") if got else \
+                _talk_set(TK_FAIL, "I'm not sure I heard you. Have a look at Claude.")
         if got and _in_claude():                          # cancelled: take the words out again
             press_combo("ctrl+a, backspace")
         _talk_set(*((TK_FAIL, "I stopped listening after 2 minutes. Nothing was sent.") if want == "timeout" else (TK_IDLE,)))
@@ -1706,7 +1743,6 @@ def speaker_mute(mode: str = "toggle") -> bool:
         return mode != "unmute"
     try:
         import comtypes
-        from ctypes import POINTER, cast
         from comtypes import CLSCTX_ALL
         from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
     except ImportError:
@@ -1714,7 +1750,7 @@ def speaker_mute(mode: str = "toggle") -> bool:
     comtypes.CoInitialize()
     try:
         dev = AudioUtilities.GetDeviceEnumerator().GetDefaultAudioEndpoint(0, 1)   # eRender, eMultimedia
-        vol = cast(dev.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None), POINTER(IAudioEndpointVolume))
+        vol = dev.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None).QueryInterface(IAudioEndpointVolume)
         new = {"mute": True, "unmute": False}.get(mode, not bool(vol.GetMute()))
         vol.SetMute(int(new), None)
         _vol_publish(round(vol.GetMasterVolumeLevelScalar() * 100), int(new))
@@ -2030,7 +2066,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/voice":
             v = voice_cfg(out=str(data.get("out", ""))[:200], vol=max(5, min(100, int(data.get("vol", 70)))), mute=bool(data.get("mute")),
                           who=data.get("who") if data.get("who") in NATURAL else "",
-                          open=str(data.get("open") or "ctrl+alt+space")[:40], dictate=str(data.get("dictate") or "right ctrl")[:40])
+                          open=str(data.get("open") or "")[:40], dictate=str(data.get("dictate") or "right ctrl")[:40])
             return self._reply(200, {"ok": True, **v})
         if path == "/api/voice/test":
             name = str((_cache.get("cfg") or {}).get("greeting_name") or "")
