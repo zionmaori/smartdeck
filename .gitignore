@@ -40,3 +40,4 @@ sounds/*.mp3
 pc_name.txt
 *.bundle
 buddy.json
+agent_crash.log

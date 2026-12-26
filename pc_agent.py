@@ -1384,9 +1384,12 @@ def _mic_muted() -> bool:
     from ctypes import POINTER, cast
     from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
     comtypes.CoInitialize()
-    try:
+
+    def ask() -> bool:                                    # own function: every COM object is gone before CoUninitialize
         dev = AudioUtilities.GetDeviceEnumerator().GetDefaultAudioEndpoint(1, 0)
         return bool(cast(dev.Activate(IAudioEndpointVolume._iid_, comtypes.CLSCTX_ALL, None), POINTER(IAudioEndpointVolume)).GetMute())
+    try:
+        return ask()
     finally:
         comtypes.CoUninitialize()
 
@@ -2154,9 +2157,12 @@ def install_autostart():
         print(f"Task Scheduler refused ({(r.stderr or r.stdout).strip()}) - using the Startup folder instead")
         launcher.write_text(f'@echo off\r\ncd /d "{HERE}"\r\nstart "" "{exe}" "{Path(__file__).resolve()}"\r\n',
                             encoding="utf-8")
-    # start it now, detached from this terminal (no window with pythonw)
-    subprocess.Popen([str(exe), str(Path(__file__).resolve())], cwd=str(HERE),
-                     creationflags=0x00000008 | 0x00000200)  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+    # start it now, through Task Scheduler: then it doesn't belong to this terminal, which would close it on exit
+    started = r.returncode == 0 and subprocess.run(["schtasks", "/Run", "/TN", "SmartDeck PC Agent"],
+                                                   capture_output=True, text=True).returncode == 0
+    if not started:
+        subprocess.Popen([str(exe), str(Path(__file__).resolve())], cwd=str(HERE),
+                         creationflags=0x00000008 | 0x00000200)  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
     # Start Menu shortcut for the editor (opens like an app window)
     programs = Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs"
     lnk = programs / "SmartDeck Editor.lnk"
@@ -2166,7 +2172,19 @@ def install_autostart():
     subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=False)
     print(f"Start Menu: 'SmartDeck Editor' ({lnk})")
     print(f"Installed: {launcher}")
-    print("It starts at every logon and is running now in the background.")
+    print("It starts at every logon and restarts itself if it stops.")
+    import urllib.request
+    port = int((load_tiles().get("cfg", {}).get("pc") or {}).get("port", 8765))
+    for _ in range(20):                                   # really running? don't just say so
+        time.sleep(1)
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2).close()
+            print("RUNNING - the agent answers.")
+            break
+        except Exception:  # noqa: BLE001 - not up yet
+            continue
+    else:
+        print("NOT RUNNING after 20 s. Start it here to see why:  python pc_agent.py")
     print("Check it: open http://localhost:8765/health  -  remove: schtasks /Delete /TN \"SmartDeck PC Agent\" /F")
     print("If Windows Firewall asks, allow Python on PRIVATE networks.")
 
@@ -2704,6 +2722,20 @@ def _discovery_thread(port: int):
         time.sleep(5)
 
 
+def _supervise() -> int:
+    """The background agent: runs the real one and starts it again whenever it stops, with the reason in agent.log."""
+    wait = 2
+    while True:
+        t = time.monotonic()
+        code = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--child"], cwd=str(HERE)).returncode
+        if code == 0:
+            return 0
+        ran = time.monotonic() - t
+        wait = 2 if ran > 60 else min(60, wait * 2)
+        _agent_log(f"agent stopped after {ran / 60:.0f} min (code {code & 0xFFFFFFFF:#x}), starting it again in {wait} s")
+        time.sleep(wait)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--install", action="store_true", help="start automatically at login (Windows or macOS)")
@@ -2716,6 +2748,7 @@ def main():
     ap.add_argument("--play-on", metavar="OUTPUT", help=argparse.SUPPRESS)
     ap.add_argument("--make-speech", help=argparse.SUPPRESS)
     ap.add_argument("--wav", help=argparse.SUPPRESS)
+    ap.add_argument("--child", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--gain", type=float, default=0.7, help=argparse.SUPPRESS)
     ap.add_argument("--jobmail-fields", action="store_true", help="diagnose: field names JobMail sends per update (no content)")
     ap.add_argument("--editor", action="store_true", help="open SmartDeck Editor (the agent must be running)")
@@ -2792,6 +2825,14 @@ def main():
     Handler.remote_token = load_remote_token()
     pc = c["cfg"].get("pc") or {}
     port = int(pc.get("port", 8765))
+    if IS_WIN and not a.child and Path(sys.executable).stem.lower() == "pythonw":
+        sys.exit(_supervise())
+    if a.child:                                           # no window to print to: keep crashes and errors in a file
+        import faulthandler
+        crash = (HERE / "agent_crash.log").open("a", encoding="utf-8", buffering=1)
+        faulthandler.enable(file=crash)
+        sys.stderr = crash
+        _agent_log("agent started")
     print(f"SmartDeck PC agent on port {port} - {len(load_layout()['tiles'])} shortcut(s). "
           f"Editor: http://127.0.0.1:{port}/edit  (Ctrl+C to stop)", flush=True)
     threading.Thread(target=_hezi_thread, name="buddy", daemon=True).start()
