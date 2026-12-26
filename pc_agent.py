@@ -1583,7 +1583,36 @@ def _short(text: str, n: int) -> str:
     return text if len(text) <= n else text[:n - 3].rsplit(" ", 1)[0] + "..."
 
 
-def home_turn(cfg: dict, conv: str | None, go: threading.Event, state) -> dict:
+def _pick_assistant(found: dict, name: str) -> dict:
+    """The assistant from deck.yaml, else the preferred one, else (when that one can't hear) the first that has speech-to-text."""
+    pipes, first = found.get("pipelines") or [], found.get("preferred_pipeline")
+    if name:
+        x = next((x for x in pipes if str(x.get("name")).lower() == name.lower()), None)
+        if not x:
+            raise HomeError(f"Home Assistant has no assistant called {name}.")
+    else:
+        pipes = sorted(pipes, key=lambda x: x.get("id") != first)
+        x = next((x for x in pipes if x.get("stt_engine")), None)
+    if not x or not x.get("stt_engine"):
+        raise HomeError(_home_problem("stt-not-set", "no speech-to-text in " + (f"the assistant {name}" if name else "any assistant")))
+    return x
+
+
+def _show_assistants(found: dict, engines: dict):
+    """--home: what Home Assistant has, to see what is missing."""
+    print("Speech-to-text engines in Home Assistant:")
+    for e in engines.get("providers") or []:
+        langs = e.get("supported_languages") or []
+        print(f"  {e.get('engine_id')}  (Hebrew: {'yes' if any(str(x).lower()[:2] in ('he', 'iw') for x in langs) else 'no'}, {len(langs)} languages)")
+    if not engines.get("providers"):
+        print("  none")
+    print("Assistants:")
+    for x in found.get("pipelines") or []:
+        print(f"  {x.get('name')}{' (preferred)' if x.get('id') == found.get('preferred_pipeline') else ''}: speech-to-text "
+              f"{x.get('stt_engine') or 'NOT SET'}, speech language {x.get('stt_language') or '-'}, answers by {x.get('conversation_engine') or '-'}")
+
+
+def home_turn(cfg: dict, conv: str | None, go: threading.Event, state, show: bool = False) -> dict:
     """One question and its answer. go = stop listening; _talk["want"] says whether to send or to forget it.
     state("listen") / state("think") tell where it is. Returns {heard, text, ok, conv, more} or {} when cancelled."""
     try:
@@ -1636,22 +1665,24 @@ def home_turn(cfg: dict, conv: str | None, go: threading.Event, state) -> dict:
             _agent_log(f"home: can't connect: {type(e).__name__}: {e}")
             raise HomeError("I can't reach Home Assistant.") from None
         run = {"start_stage": "stt", "end_stage": "intent", "timeout": HOME_MAX + HOME_WAIT}
-        if cfg["pipeline"]:
-            pipes = ask(1, type="assist_pipeline/pipeline/list").get("pipelines") or []
-            run["pipeline"] = next((x["id"] for x in pipes if x["name"].lower() == cfg["pipeline"].lower()), None)
-            if not run["pipeline"]:
-                raise HomeError(f"Home Assistant has no assistant called {cfg['pipeline']}.")
+        found = ask(1, type="assist_pipeline/pipeline/list")
+        if show:
+            _show_assistants(found, ask(2, type="stt/engine/list"))
+        x = _pick_assistant(found, cfg["pipeline"])
+        run["pipeline"] = x["id"]
+        if show:
+            print("Using:", x.get("name"), flush=True)
         if conv:
             run["conversation_id"] = conv
         mic = _Mic(cfg["mic"])
         if go.is_set() and _talk["want"] == "cancel":
             return {}
-        ask(2, type="assist_pipeline/run", input={"sample_rate": mic.rate}, **run)
+        ask(3, type="assist_pipeline/run", input={"sample_rate": mic.rate}, **run)
         out = {"heard": "", "text": "", "ok": True, "conv": conv, "more": False}
         end = time.monotonic() + HOME_MAX + HOME_WAIT
         while True:
             msg = json.loads(ws.recv(timeout=max(0.1, end - time.monotonic())))
-            if msg.get("type") != "event" or msg.get("id") != 2:
+            if msg.get("type") != "event" or msg.get("id") != 3:
                 continue
             ev, data = msg["event"].get("type"), msg["event"].get("data") or {}
             if ev == "run-start":
@@ -3070,7 +3101,7 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")      # answers can be in Hebrew
         try:
             r = home_turn(home_cfg(), None, threading.Event(), lambda what, heard="": print(
-                "Listening. Say something..." if what == "listen" else f"Heard: {heard}" if heard else "Thinking...", flush=True))
+                "Listening. Say something..." if what == "listen" else f"Heard: {heard}" if heard else "Thinking...", flush=True), show=True)
         except HomeError as e:
             sys.exit(f"Didn't work: {e}")
         if not r:

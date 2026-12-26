@@ -161,7 +161,7 @@ listens again. It stops by itself after 30 seconds. Set it up once:
 3. Try it without the panel: `python pc_agent.py --home`
 
 Optional in `deck.yaml`: `assist: {mic: fifine, pipeline: Hebrew}` = part of the microphone's name (default: the computer's default microphone) and the
-name of the assistant (default: the preferred one).
+name of the assistant (default: the preferred one, or the first with speech-to-text). `--home` lists what Home Assistant has.
 
 On the home screen a small Hezi always peeks over the tiles, in the same mood. He pops up about once a minute (never in Game mode) and holds still while you
 touch the screen. `buddy_peek: off` replaces him with a button.
