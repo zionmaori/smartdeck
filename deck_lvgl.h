@@ -79,3 +79,37 @@ static inline lv_color_t deck_hex565(uint32_t v) {
 static inline void deck_set_text(lv_obj_t *l, const std::string &s) {
   if (std::strcmp(lv_label_get_text(l), s.c_str()) != 0) lv_label_set_text(l, s.c_str());
 }
+
+// A sentence of several lines. LVGL breaks lines after deck_bidi has already turned Hebrew around, which would put the
+// lines in the wrong order, so a text with Hebrew is broken here first and then turned around line by line.
+static inline void deck_set_para(lv_obj_t *l, const std::string &s, int w) {
+  int first = 0;                                       // 1 = starts in Latin letters, 2 = in Hebrew
+  bool heb = false;
+  for (size_t i = 0; i < s.size(); i++) {
+    unsigned char c = s[i];
+    bool h = (c == 0xD6 || c == 0xD7) && i + 1 < s.size();
+    if (h) heb = true;
+    if (!first) first = h ? 2 : ((c | 32) >= 'a' && (c | 32) <= 'z') ? 1 : 0;
+  }
+  lv_obj_set_style_text_align(l, first == 2 ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
+  if (!heb) { deck_set_text(l, s); return; }
+  const lv_font_t *f = lv_obj_get_style_text_font(l, LV_PART_MAIN);
+  auto fits = [&](const std::string &x) {
+    lv_point_t p;
+    lv_text_get_size(&p, x.c_str(), f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    return p.x <= w;
+  };
+  std::string out, line;
+  auto flush = [&]() { if (!out.empty()) out += "\n"; out += deck_bidi(line, first == 2); line.clear(); };
+  for (size_t i = 0; i < s.size();) {
+    size_t e = s.find(' ', i);
+    if (e == std::string::npos) e = s.size();
+    std::string word = s.substr(i, e - i);
+    if (!line.empty() && !fits(line + " " + word)) flush();
+    if (!line.empty()) line += " ";
+    line += word;
+    i = e + 1;
+  }
+  flush();
+  deck_set_text(l, out);
+}

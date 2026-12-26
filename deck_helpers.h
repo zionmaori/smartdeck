@@ -80,7 +80,8 @@ static inline bool deck_is_ltr(uint32_t cp) {
          cp == ':' || cp == '%' || cp == 0xB0 || (cp >= 0xC0 && cp < 0x0590);
 }
 
-static inline std::string deck_bidi(const std::string &s) {
+// base: which way the whole text runs (-1 = by its first letter, 0 = left to right, 1 = right to left)
+static inline std::string deck_bidi(const std::string &s, int base = -1) {
   std::vector<uint32_t> cps;
   deck_utf8_decode(s, cps);
   bool rtl = false;
@@ -94,6 +95,7 @@ static inline std::string deck_bidi(const std::string &s) {
     if (is_heb(cp)) break;
     if (is_latin(cp)) { ltr_base = true; break; }
   }
+  if (base >= 0) ltr_base = base == 0;
   if (ltr_base) {
     // keep logical order, only flip each Hebrew run (spaces inside a run included)
     for (size_t i = 0; i < cps.size();) {
@@ -109,7 +111,7 @@ static inline std::string deck_bidi(const std::string &s) {
   }
   std::vector<uint32_t> rev(cps.rbegin(), cps.rend());
   for (size_t i = 0; i < rev.size();) {
-    if (!deck_is_ltr(rev[i])) { i++; continue; }
+    if (!deck_is_ltr(rev[i]) || rev[i] == '.' || rev[i] == ':') { i++; continue; }   // a full stop after a number ends the sentence
     size_t j = i;
     // a run may contain inner spaces between LTR chars ("Living Room")
     while (j < rev.size() && (deck_is_ltr(rev[j]) || (rev[j] == ' ' && j + 1 < rev.size() && deck_is_ltr(rev[j + 1])))) j++;

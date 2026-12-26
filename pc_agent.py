@@ -1311,14 +1311,15 @@ CLAUDE_NEW = "claude://claude.ai/new"
 # (Settings > Desktop app > Quick write > Dictate anywhere). The app does the listening; this only presses the keys.
 TK_IDLE, TK_OPEN, TK_LISTEN, TK_SEND, TK_DONE, TK_FAIL = range(6)
 TALK_MAX = 120                                       # forgotten: stop by itself, send nothing
-_talk = {"s": TK_IDLE, "t": "", "want": "", "go": threading.Event(), "until": 0.0}
+_talk = {"s": TK_IDLE, "t": "", "who": "claude", "heard": "", "want": "", "go": threading.Event(), "until": 0.0}
 _talk_lock = threading.Lock()
+_home_thread: list = []                              # the running "Talk to Home", also while he says the answer
 
 
-def _talk_set(s: int, text: str = ""):
+def _talk_set(s: int, text: str = "", heard: str = "", keep: float = 8):
     global _np_ver
     with _np_lock:
-        _talk.update(s=s, t=text, until=time.time() + 8)
+        _talk.update(s=s, t=text, heard=heard, until=time.time() + keep)
         _np_ver += 1
 
 
@@ -1486,21 +1487,278 @@ def _talk_run():
             _hold(v["dictate"], False)
 
 
-def talk(cmd: str) -> dict:
+# ---- "Talk to Home" on the buddy's screen: this computer's microphone goes to Home Assistant's voice assistant (Assist) over
+# its WebSocket API (assist_pipeline/run). Home Assistant turns it into text, does it and answers; the buddy shows and says it.
+HOME_MAX = 30                                        # seconds of listening; Home Assistant normally notices the end itself
+HOME_WAIT = 60                                       # seconds for the answer
+
+
+class HomeError(Exception):
+    """Something to tell the user, already in plain words. quiet = nothing was said."""
+    def __init__(self, text: str, quiet: bool = False):
+        super().__init__(text)
+        self.quiet = quiet
+
+
+def home_cfg() -> dict:
+    """secrets.yaml: ha_url + ha_token. deck.yaml, optional: assist: {mic: part of its name, pipeline: name of the assistant}."""
+    f = HERE / "secrets.yaml"
+    try:
+        sec = (yaml.safe_load(f.read_text(encoding="utf-8")) or {}) if f.exists() else {}
+    except yaml.YAMLError:
+        raise HomeError("I can't read secrets.yaml. Check the lines you added.") from None
+    a = (_cache.get("cfg") or {}).get("assist") or {}
+    url, token = str(sec.get("ha_url") or "").strip().rstrip("/"), str(sec.get("ha_token") or "").strip()
+    if not url or not token:
+        raise HomeError("Add ha_url and ha_token to secrets.yaml first.")
+    if "://" not in url:
+        url = "http://" + url
+    return {"url": re.sub("^http", "ws", url) + "/api/websocket", "token": token,
+            "mic": str(a.get("mic") or ""), "pipeline": str(a.get("pipeline") or "")}
+
+
+def record_mic(name: str = "") -> int:
+    """Child process: writes "MIC <rate>" and then the microphone (16 bit, mono) to stdout until it is stopped."""
+    import numpy as np
+    import sounddevice as sd
+    out = sys.stdout.buffer
+    apis = [(i, a) for i, a in enumerate(sd.query_hostapis()) if not IS_WIN or "WASAPI" in a["name"]]
+    ins = [(i, d["name"]) for i, d in enumerate(sd.query_devices()) if d["max_input_channels"] > 0 and d["hostapi"] in [k for k, _ in apis]]
+    dev = next((i for i, n in ins if name.lower() in n.lower()), None) if name else \
+        next((a["default_input_device"] for _, a in apis if a["default_input_device"] >= 0), None)
+    if dev is None:
+        print(f"no microphone called {name}" if name else "no microphone found", file=sys.stderr)
+        return 3
+    info = sd.query_devices(dev)
+    rate = int(info["default_samplerate"])
+    step = rate // 16000 if rate % 16000 == 0 else 1          # 48 kHz -> 16 kHz here; anything else Home Assistant converts
+    size = rate // 25 // step * step                          # 40 ms
+    with sd.InputStream(device=dev, samplerate=rate, channels=min(2, info["max_input_channels"]), dtype="int16", blocksize=size) as st:
+        out.write(f"MIC {rate // step}\n".encode())
+        out.flush()
+        while True:
+            x = st.read(size)[0][:, 0].astype(np.float32).reshape(-1, step).mean(axis=1)
+            out.write(x.astype("<i2").tobytes())
+            out.flush()
+
+
+class _Mic:
+    """The microphone in a child process, like the speakers: a crash in an audio driver can't take the agent down."""
+    def __init__(self, name: str):
+        self.p = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), f"--mic={name}"], stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=0x08000000 if IS_WIN else 0)
+        guard = threading.Timer(15, self.p.kill)                # a driver that never answers
+        guard.start()
+        line = b"-"
+        while line and not line.startswith(b"MIC "):
+            line = self.p.stdout.readline()
+        guard.cancel()
+        if not line:
+            err = self.p.stderr.read().decode("utf-8", "replace").strip().splitlines()
+            self.close()
+            _agent_log("home: microphone: " + (err[-1] if err else "no answer"))
+            raise HomeError("I can't open the microphone. agent.log says why.")
+        self.rate = int(line.split()[1])
+
+    def read(self) -> bytes:
+        return self.p.stdout.read(self.rate // 25 * 2)
+
+    def close(self):
+        self.p.kill()
+        self.p.wait(5)
+
+
+def _plain(text: str) -> str:
+    """An answer without what the panel's font doesn't have and a voice shouldn't read: markdown, emoji, niqqud."""
+    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"[*_`#]+|[\u0591-\u05BD\u05BF-\u05C7]", "", text)
+    text = text.translate({0x201C: '"', 0x201D: '"', 0x2018: "'", 0x2019: "'", 0x2013: "-", 0x2014: "-", 0x2026: "...", 0x05F3: "'",
+                           0x05F4: '"', 0x05BE: "-", 0xA0: " "})
+    text = re.sub(r"[^\x20-\x7E\u00A1-\u017F\u05D0-\u05EA\n]", "", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _short(text: str, n: int) -> str:
+    return text if len(text) <= n else text[:n - 3].rsplit(" ", 1)[0] + "..."
+
+
+def home_turn(cfg: dict, conv: str | None, go: threading.Event, state) -> dict:
+    """One question and its answer. go = stop listening; _talk["want"] says whether to send or to forget it.
+    state("listen") / state("think") tell where it is. Returns {heard, text, ok, conv, more} or {} when cancelled."""
+    try:
+        from websockets.exceptions import WebSocketException
+        from websockets.sync.client import connect
+    except ImportError:
+        raise HomeError("Run: pip install websockets") from None
+    mic = ws = None
+    stop = threading.Event()                                  # no more microphone
+
+    def ask(n: int, **msg) -> dict:
+        ws.send(json.dumps({"id": n, **msg}))
+        while True:
+            r = json.loads(ws.recv(timeout=10))
+            if r.get("id") == n and r.get("type") == "result":
+                if not r.get("success"):
+                    e = r.get("error") or {}
+                    raise HomeError(_home_problem(str(e.get("code") or ""), str(e.get("message") or "")))
+                return r.get("result") or {}
+
+    def pump(handler: int):
+        """Microphone -> Home Assistant; an empty block means "that was all"."""
+        head, end = bytes([handler]), time.monotonic() + HOME_MAX
+        try:
+            while not stop.is_set() and not go.is_set():
+                if time.monotonic() > end:
+                    _talk["want"] = "timeout"
+                    go.set()
+                    break
+                block = mic.read()
+                if not block:
+                    break
+                ws.send(head + block)
+            if _talk["want"] in ("cancel", "timeout") and not stop.is_set():
+                ws.close()                                    # hanging up also cancels it in Home Assistant
+            else:
+                ws.send(head)
+        except (WebSocketException, OSError, ValueError):
+            pass                                              # the other side sees it too
+
+    try:
+        try:
+            ws = connect(cfg["url"], open_timeout=8, max_size=None)
+            json.loads(ws.recv(timeout=8))                    # auth_required
+            ws.send(json.dumps({"type": "auth", "access_token": cfg["token"]}))
+            if json.loads(ws.recv(timeout=8)).get("type") != "auth_ok":
+                raise HomeError("Home Assistant doesn't accept the token in secrets.yaml.")
+        except (WebSocketException, OSError, ValueError) as e:
+            _agent_log(f"home: can't connect: {type(e).__name__}: {e}")
+            raise HomeError("I can't reach Home Assistant.") from None
+        run = {"start_stage": "stt", "end_stage": "intent", "timeout": HOME_MAX + HOME_WAIT}
+        if cfg["pipeline"]:
+            pipes = ask(1, type="assist_pipeline/pipeline/list").get("pipelines") or []
+            run["pipeline"] = next((x["id"] for x in pipes if x["name"].lower() == cfg["pipeline"].lower()), None)
+            if not run["pipeline"]:
+                raise HomeError(f"Home Assistant has no assistant called {cfg['pipeline']}.")
+        if conv:
+            run["conversation_id"] = conv
+        mic = _Mic(cfg["mic"])
+        if go.is_set() and _talk["want"] == "cancel":
+            return {}
+        ask(2, type="assist_pipeline/run", input={"sample_rate": mic.rate}, **run)
+        out = {"heard": "", "text": "", "ok": True, "conv": conv, "more": False}
+        end = time.monotonic() + HOME_MAX + HOME_WAIT
+        while True:
+            msg = json.loads(ws.recv(timeout=max(0.1, end - time.monotonic())))
+            if msg.get("type") != "event" or msg.get("id") != 2:
+                continue
+            ev, data = msg["event"].get("type"), msg["event"].get("data") or {}
+            if ev == "run-start":
+                threading.Thread(target=pump, args=((data.get("runner_data") or {})["stt_binary_handler_id"],), daemon=True).start()
+                state("listen")
+            elif ev in ("stt-vad-end", "stt-end"):
+                stop.set()
+                if ev == "stt-end":
+                    out["heard"] = _plain(str((data.get("stt_output") or {}).get("text") or ""))
+                state("think", out["heard"])
+            elif ev == "intent-end":
+                x = data.get("intent_output") or {}
+                r = x.get("response") or {}
+                out.update(text=_plain(str((((r.get("speech") or {}).get("plain")) or {}).get("speech") or "")),
+                           ok=r.get("response_type") != "error", conv=x.get("conversation_id") or conv, more=bool(x.get("continue_conversation")))
+            elif ev == "error":
+                code = str(data.get("code") or "")
+                raise HomeError(_home_problem(code, str(data.get("message") or "")), quiet=code == "stt-no-text-recognized")
+            elif ev == "run-end":
+                return out
+    except TimeoutError:
+        raise HomeError("Home Assistant took too long to answer.") from None
+    except (WebSocketException, OSError) as e:
+        if _talk["want"] in ("cancel", "timeout"):
+            return {}
+        _agent_log(f"home: {type(e).__name__}: {e}")
+        raise HomeError("I lost Home Assistant in the middle. Try again.") from None
+    finally:
+        stop.set()
+        if mic:
+            mic.close()
+        if ws:
+            try:
+                ws.close()
+            except (WebSocketException, OSError):
+                pass
+
+
+def _home_problem(code: str, message: str) -> str:
+    _agent_log(f"home: {code}: {message}")
+    if code == "stt-no-text-recognized":
+        return "I didn't catch that. Try again."
+    if code.startswith("stt-") or code == "pipeline-not-found":
+        return "Home Assistant can't turn speech into text yet. Check its voice assistant."
+    return _short(_plain(message) or "Home Assistant couldn't do that.", 160)
+
+
+def _home_run():
+    question, conv, again = "", None, False
+
+    def state(what: str, heard: str = ""):
+        _talk_set(TK_LISTEN, question) if what == "listen" else _talk_set(TK_SEND, "", _short(heard, 60))
+
+    try:
+        cfg = home_cfg()
+        if not cfg["mic"] and _mic_muted():
+            return _talk_set(TK_FAIL, "Your mic is muted. Unmute it and try again.")
+        for _ in range(8):                                    # a question back = listen again, without another tap
+            try:
+                r = home_turn(cfg, conv, _talk["go"], state)
+            except HomeError as e:
+                if e.quiet and again:                         # no answer to his question: leave it
+                    return _talk_set(TK_IDLE)
+                raise
+            if not r:
+                return _talk_set(*((TK_FAIL, "I stopped listening after 30 seconds. Nothing was done.")
+                                   if _talk["want"] == "timeout" else (TK_IDLE,)))
+            text = r["text"] or ("Done." if r["ok"] else "Home Assistant couldn't do that.")
+            question, conv, again = _short(text, 220), r["conv"], True
+            _agent_log(f"home: answered ({'ok' if r['ok'] else 'could not do it'})")
+            _talk_set(TK_DONE if r["ok"] else TK_FAIL, question, _short(r["heard"], 60), keep=120)
+            v = voice_cfg()
+            err = say(text) if v["out"] and not v["mute"] else "silent"
+            if not r["more"]:
+                with _np_lock:
+                    _talk["until"] = time.time() + (4 if not err else 6 + len(question) / 15)
+                return None
+            if err:
+                time.sleep(2.5)                               # time to read the question
+            _talk["want"] = ""
+            _talk["go"].clear()
+            _talk_set(TK_OPEN, question)
+        _talk_set(TK_IDLE)
+    except HomeError as e:
+        _talk_set(TK_FAIL, str(e))
+    except Exception as e:  # noqa: BLE001
+        import traceback
+        _agent_log("home: " + traceback.format_exc())
+        _talk_set(TK_FAIL, f"That didn't work: {type(e).__name__}"[:80])
+
+
+def talk(cmd: str, who: str = "claude") -> dict:
     with _talk_lock:
-        busy = _talk["s"] in (TK_OPEN, TK_LISTEN, TK_SEND)
+        busy = _talk["s"] in (TK_OPEN, TK_LISTEN, TK_SEND) or (_talk["who"] == "home" and _home_thread and _home_thread[0].is_alive())
         if cmd == "start" and not busy:
-            why = "Talking to Claude works on Windows only for now." if not IS_WIN else \
+            why = "Talking to Claude works on Windows only for now." if not IS_WIN and who == "claude" else \
                   "Your PC is locked." if pc_locked() else \
                   f"Your mic is in use by {_air.get('app') or 'a call'}." if _air.get("on") else \
                   "One second, I'm still talking." if _say_lock.locked() else ""
+            _talk["who"] = who
             if why:
                 _talk_set(TK_FAIL, why)
             else:
                 _talk["want"] = ""
                 _talk["go"].clear()
                 _talk_set(TK_OPEN)
-                threading.Thread(target=_talk_run, name="talk", daemon=True).start()
+                t = threading.Thread(target=_home_run if who == "home" else _talk_run, name="talk", daemon=True)
+                _home_thread[:] = [t] if who == "home" else []
+                t.start()
         elif cmd in ("send", "cancel") and _talk["s"] in (TK_OPEN, TK_LISTEN):
             _talk["want"] = cmd
             _talk["go"].set()
@@ -1882,7 +2140,8 @@ class Handler(BaseHTTPRequestHandler):
                 out["air"] = dict(_air)
                 if _hz:
                     out["hz"] = {**_hz, "k": _say["k"], **({"t": _say["t"]} if _say["t"] else {}),
-                                 **({"tk": _talk["s"], "tt": _talk["t"]} if _talk["s"] else {})}
+                                 **({"tk": _talk["s"], "tt": _talk["t"], "tw": int(_talk["who"] == "home"),
+                                     "th": _talk["heard"]} if _talk["s"] else {})}
                 if _upd["ask"]:                                 # deckgen.py flash: show the update screen (once)
                     out["up"] = 1
                 out["sbr"] = sound_state()
@@ -2007,6 +2266,10 @@ class Handler(BaseHTTPRequestHandler):
             if not self._panel_ok():
                 return self._reply(401, {"ok": False, "error": "bad token"})
             return self._reply(200, talk(path.rsplit("/", 1)[1]))
+        if path == "/buddy/home/start":                         # "Talk to Home"; Send and Cancel are the same as above
+            if not self._panel_ok():
+                return self._reply(401, {"ok": False, "error": "bad token"})
+            return self._reply(200, talk("start", "home"))
         if path == "/buddy/mute":                               # speaker button on the buddy's screen
             if not self._panel_ok():
                 return self._reply(401, {"ok": False, "error": "bad token"})
@@ -2463,7 +2726,7 @@ def _caps_in_use(cap: str) -> list:
                         stop = winreg.QueryValueEx(sub, "LastUsedTimeStop")[0]
                     except OSError:
                         continue
-                    if start and not stop and not _air_ignored(name) and not (_talk["s"] and "claude" in name.lower()):
+                    if start and not stop and not _air_ignored(name) and not (_talk["s"] and any(x in name.lower() for x in ("claude", "python"))):
                         found.append(name)
             except OSError:
                 continue
@@ -2781,6 +3044,8 @@ def main():
     ap.add_argument("--say", metavar="TEXT", help="buddy's voice: say this on the output chosen in the editor")
     ap.add_argument("--locked", action="store_true", help="diagnose: does the agent think this computer is locked?")
     ap.add_argument("--outputs", action="store_true", help="list the sound outputs (JSON)")
+    ap.add_argument("--home", action="store_true", help="talk to Home Assistant from here: say something, see (and hear) the answer")
+    ap.add_argument("--mic", help=argparse.SUPPRESS)
     ap.add_argument("--play-on", metavar="OUTPUT", help=argparse.SUPPRESS)
     ap.add_argument("--make-speech", help=argparse.SUPPRESS)
     ap.add_argument("--wav", help=argparse.SUPPRESS)
@@ -2798,6 +3063,23 @@ def main():
         return
     if a.outputs:
         print(json.dumps(list(dict.fromkeys(n for _, n in _outputs())), ensure_ascii=True))
+        return
+    if a.mic is not None:
+        sys.exit(record_mic(a.mic))
+    if a.home:
+        load_tiles()
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")      # answers can be in Hebrew
+        try:
+            r = home_turn(home_cfg(), None, threading.Event(), lambda what, heard="": print(
+                "Listening. Say something..." if what == "listen" else f"Heard: {heard}" if heard else "Thinking...", flush=True))
+        except HomeError as e:
+            sys.exit(f"Didn't work: {e}")
+        if not r:
+            sys.exit("Didn't work: 30 seconds without an end. Is this the right microphone?")
+        print("Answer:", r["text"] or "Done.")
+        if voice_cfg()["out"]:
+            err = say(r["text"] or "Done.")
+            print(f"(not spoken: {err})" if err else "", end="")
         return
     if a.play_on:
         sys.exit(play_on_output(a.play_on, a.wav, a.gain))

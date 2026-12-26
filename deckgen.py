@@ -2000,22 +2000,23 @@ def cmd_build(a):
                                   "widgets": [{"label": {"id": "hz_say", "text": "", "text_font": "font_lg", "text_color": Raw("0xF1F5F9"),
                                                          "width": 488, "long_mode": "WRAP", "align": "LEFT_MID"}}]}},
                          *[row(k) for k in range(HZ_ROWS)]]}},
-            # talk to Claude on the PC (pc_agent.py: talk)
+            # talk to Claude or to Home Assistant, both through the PC's microphone (pc_agent.py: talk); Send and Cancel serve both
             *[{"button": {"id": i, "x": x, "y": 690, "height": 68, "width": wd, "radius": 34, "shadow_width": 0, "pad_all": 0, "hidden": True,
                           "bg_color": Raw(bg), "bg_opa": "COVER", "border_width": 1, "border_color": Raw(bd), "border_opa": "COVER",
                           "layout": {"type": "FLEX", "flex_flow": "ROW", "flex_align_main": "CENTER", "flex_align_cross": "CENTER",
                                      "flex_align_track": "CENTER", "pad_column": 12},
-                          "widgets": [*([{"label": {"text": glyph("microphone"), "text_font": "icon_chip", "text_color": Raw(fg)}}] if mic else []),
+                          "widgets": [*([{"label": {"text": glyph(ic), "text_font": "icon_chip", "text_color": Raw(fg)}}] if ic else []),
                                       {"label": {"text": txt, "text_font": "font_chip", "text_color": Raw(fg)}}],
-                          "on_click": [{"lambda": f"id(tk_s) = {st}; id(tk_ms) = millis(); id(hz_show)->execute(); "
-                                                  f"deck_net_send(DECK_NET_VOL, 0, \"/buddy/talk/{cmd}\", true);"}]}}
-              for i, x, wd, bg, bd, fg, txt, mic, st, cmd in (
-                  ("hz_tk", 676, 250, "0x2A220C", "0x5C4A14", "0xFFD43B", "Talk to Claude", True, 1, "start"),
-                  ("hz_tks", 676, 160, "0x2DD4BF", "0x2DD4BF", "0x04201E", "Send", True, 3, "send"),
-                  ("hz_tkc", 852, 136, "0x15181F", "0x2B303B", "0xE5E7EB", "Cancel", False, 0, "cancel"))],
+                          "on_click": [{"lambda": f"id(tk_s) = {st}; id(tk_ms) = millis(); " + (f"id(tk_w) = {int(cmd == 'home/start')}; id(tk_t).clear(); id(tk_h).clear(); " if st == 1 else "") +
+                                                  f"id(hz_show)->execute(); deck_net_send(DECK_NET_VOL, 0, \"/buddy/{cmd}\", true);"}]}}
+              for i, x, wd, bg, bd, fg, txt, ic, st, cmd in (
+                  ("hz_tk", 676, 250, "0x2A220C", "0x5C4A14", "0xFFD43B", "Talk to Claude", "microphone", 1, "talk/start"),
+                  ("hz_tkh", 942, 230, "0x0B2622", "0x1B5A50", "0x5EEAD4", "Talk to Home", "home", 1, "home/start"),
+                  ("hz_tks", 676, 160, "0x2DD4BF", "0x2DD4BF", "0x04201E", "Send", "microphone", 3, "talk/send"),
+                  ("hz_tkc", 852, 136, "0x15181F", "0x2B303B", "0xE5E7EB", "Cancel", "", 0, "talk/cancel"))],
             {"label": {"id": "ic_info", "text": "", "text_font": "font_xs", "hidden": True}},
             {"label": {"id": "ic_hint", "text": "tap anywhere to wake", "text_font": "font_xs", "text_color": Raw("0x5B6472"),
-                       "align": "BOTTOM_RIGHT", "x": -56, "y": -26}}]
+                       "align": "BOTTOM_RIGHT", "x": -56, "y": -12}}]
 
     def idle_clock():
         if buddy:
@@ -2657,9 +2658,10 @@ def cmd_build(a):
                "      id(hz_w).push_back(std::string(1, (char) ('0' + (w[0] | 0))));\n"
                "      id(hz_w).push_back(std::string(w[1] | \"\")); id(hz_w).push_back(std::string(w[2] | \"\"));\n"
                "    }\n"
-               "    int tk = hz[\"tk\"] | 0;   // talking to Claude: 1 opening 2 listening 3 sending 4 sent 5 didn't work\n"
+               "    int tk = hz[\"tk\"] | 0;   // talking: 1 opening 2 listening 3 sending 4 done 5 didn't work\n"
                "    if (tk != id(tk_s) && millis() - id(tk_ms) > 2500) { if (tk == 2) id(tk_ms) = millis() - 2501; id(tk_s) = tk; }\n"
-               "    id(tk_t) = std::string(hz[\"tt\"] | \"\");\n"
+               "    if (tk) id(tk_w) = hz[\"tw\"] | 0;   // 0 Claude 1 Home Assistant\n"
+               "    id(tk_t) = std::string(hz[\"tt\"] | \"\"); id(tk_h) = std::string(hz[\"th\"] | \"\");\n"
                "    int k = hz[\"k\"] | 0;   // the PC starts speaking about a second from now\n"
                "    if (k != id(hz_k)) { id(hz_k) = k; if (k > 0) id(hz_talk) = (millis() + 900 + (uint32_t) (hz[\"t\"] | 0)) | 1; }\n"
                "    int g = hz[\"g\"] | 0;   // good morning: come forward now, once per greeting\n"
@@ -3119,7 +3121,8 @@ def cmd_build(a):
     ]
     if buddy:
         text_chars.update(buddy)
-        text_chars.update("Talk to Claude Send Cancel Opening Claude... I'm listening. What should we do next? Sending it to Claude... Mic On 0:00")
+        text_chars.update("Talk to Claude Send Cancel Opening Claude... I'm listening. What should we do next? Sending it to Claude... Mic On 0:00"
+                          "Talk to Home Connecting to Home Assistant... What should I do at home? One moment... You")
         text_chars.update("Good morning! All done. Have a good one. I lost your Wi-Fi. Trying to reconnect. Napping until your PC answers. I can't reach the agent on your PC. Agent not answering'?()%°0123456789:ZzDoorlockedunlockedPCisoffHome·")
         vis = lambda i, c: f"lv_obj_set_hidden(id({i}), !({c}));\n"
         ln = lock_n[0][0] if lock_n else None
@@ -3142,13 +3145,17 @@ def cmd_build(a):
                    "    if (bad != 1 && bad != 2) w.push_back(open ? \"1\" : \"0\"), w.push_back(\"Door\"), w.push_back(open ? \"Unlocked\" : \"Locked\");\n"
                    "  } }\n" if ln else "") +
                 "int tk = id(tk_s);\n"
-                "if (tk > 0) {   // talking to Claude\n"
-                "  static const char *T[4] = {\"\", \"Opening Claude...\", \"I'm listening. What should we do next?\", \"Sending it to Claude...\"};\n"
-                "  m = tk == 4 ? 4 : tk == 5 ? 9 : 10; say = tk < 4 ? std::string(T[tk]) : id(tk_t); w.clear();\n"
+                "if (tk > 0) {   // talking to Claude (0) or Home Assistant (1)\n"
+                "  static const char *T[2][4] = {{\"\", \"Opening Claude...\", \"I'm listening. What should we do next?\", \"Sending it to Claude...\"},\n"
+                "                               {\"\", \"Connecting to Home Assistant...\", \"I'm listening. What should I do at home?\", \"One moment...\"}};\n"
+                "  bool home = id(tk_w) == 1;\n"
+                "  m = tk == 4 ? 4 : tk == 5 ? 9 : 10; say = tk > 3 || (home && tk < 3 && !id(tk_t).empty()) ? id(tk_t) : std::string(T[home][tk]); w.clear();\n"
                 "  if (tk == 2) { int sec = (int) ((millis() - id(tk_ms)) / 1000); std::string pc = deck_pc_name(id(pc_sel));\n"
-                "    w = {\"2\", \"Mic\", str_sprintf(\"On \\u00B7 %d:%02d\", sec / 60, sec % 60), \"0\", \"To\", \"Claude on \" + (pc.empty() ? std::string(\"your PC\") : pc)}; }\n"
+                "    w = {\"2\", \"Mic\", str_sprintf(\"On \\u00B7 %d:%02d\", sec / 60, sec % 60), \"0\", \"To\", home ? std::string(\"Home Assistant\") : \"Claude on \" + (pc.empty() ? std::string(\"your PC\") : pc)}; }\n"
+                "  if (home && tk > 2 && !id(tk_h).empty()) w = {\"0\", \"You\", id(tk_h)};\n"
                 "}\n"
                 "lv_obj_set_hidden(id(hz_tk), tk != 0 || bad == 1 || bad >= 3 || m == 3);\n"
+                "lv_obj_set_hidden(id(hz_tkh), tk != 0 || bad != 0 || m == 3);\n"
                 "lv_obj_set_hidden(id(hz_tks), tk != 2); lv_obj_set_hidden(id(hz_tkc), tk != 2);\n"
                 "lv_obj_set_hidden(id(ic_hint), tk > 0 && tk < 4);\n"
                 "static const uint32_t DOT[4] = {0x34D399, 0xFBBF24, 0xF87171, 0xA5B4FC};\n"
@@ -3158,7 +3165,7 @@ def cmd_build(a):
                 "lv_obj_set_hidden(id(hz_mute), id(hz_v) == 0);\n"
                 "deck_set_text(id(hz_mute_i), id(hz_v) == 2 ? \"" + glyph("volume-off") + "\" : \"" + glyph("volume-high") + "\");\n"
                 "lv_obj_set_style_text_color(id(hz_mute_i), lv_color_hex(id(hz_v) == 2 ? 0xF87171 : 0x8A93A6), 0);\n"
-                "deck_set_text(id(hz_say), deck_bidi(say));\n"
+                "deck_set_para(id(hz_say), say, 488);\n"
                 + "".join(f"lv_obj_t *{v}[{HZ_ROWS}] = {{" + ", ".join(f"id(hz_{x}{k})" for k in range(HZ_ROWS)) + "};\n"
                           for v, x in (("ro", "row"), ("dt", "dot"), ("ke", "k"), ("va", "v"))) +
                 f"for (int k = 0; k < {HZ_ROWS}; k++) {{\n"
@@ -3339,7 +3346,8 @@ def cmd_build(a):
                        {"id": "hz_v", "type": "int", "initial_value": "0"}, {"id": "hz_k", "type": "int", "initial_value": "0"},
                        {"id": "hz_talk", "type": "uint32_t", "initial_value": "0"}, {"id": "hz_bad", "type": "int", "initial_value": "0"},
                        {"id": "hz_man", "type": "bool", "initial_value": "false"}, {"id": "tk_s", "type": "int", "initial_value": "0"},
-                       {"id": "tk_ms", "type": "uint32_t", "initial_value": "0"}, {"id": "tk_t", "type": "std::string", "initial_value": '""'}, {"id": "hz_perf", "type": "std::string", "initial_value": '""'}] if buddy else []),
+                       {"id": "tk_ms", "type": "uint32_t", "initial_value": "0"}, {"id": "tk_t", "type": "std::string", "initial_value": '""'},
+                       {"id": "tk_w", "type": "int", "initial_value": "0"}, {"id": "tk_h", "type": "std::string", "initial_value": '""'}, {"id": "hz_perf", "type": "std::string", "initial_value": '""'}] if buddy else []),
                     {"id": "clock_after", "type": "int", "restore_value": True, "initial_value": str(idle_secs(idle.get("clock_after", "5min")))},
                     {"id": "clock_wake", "type": "int", "restore_value": True,
                      "initial_value": str({"tap": 0, "double_tap": 1, "hold": 2, "swipe_up": 3}.get(str(idle.get("clock_wake", "tap")), 0))},

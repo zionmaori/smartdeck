@@ -151,6 +151,18 @@ With the offline voice, Hebrew events are read out only if a Hebrew voice is ins
 presses keys, and presses Enter only when Claude is in front. It stops by itself after 2 minutes and sends nothing. Other shortcuts: set them
 in the editor, next to the voice.
 
+**Talk to Home.** The house button next to it sends what you say to Home Assistant's voice assistant (Assist), and Hezi shows and says the
+answer. The agent records the PC's microphone and streams it to Home Assistant itself (`assist_pipeline/run`), so no window or key press is
+involved. Home Assistant notices when you stop talking; **Send** ends it sooner, **Cancel** drops it. If the answer is a question, he
+listens again. It stops by itself after 30 seconds. Set it up once:
+
+1. In Home Assistant, **Settings > Voice assistants** needs an assistant with speech-to-text. Only the devices you *expose* there can be controlled.
+2. Put `ha_url` and `ha_token` in `secrets.yaml`. They stay on the PC; the panel never gets them.
+3. Try it without the panel: `python pc_agent.py --home`
+
+Optional in `deck.yaml`: `assist: {mic: fifine, pipeline: Hebrew}` = part of the microphone's name (default: the computer's default microphone) and the
+name of the assistant (default: the preferred one).
+
 On the home screen a small Hezi always peeks over the tiles, in the same mood. He pops up about once a minute (never in Game mode) and holds still while you
 touch the screen. `buddy_peek: off` replaces him with a button.
 

@@ -6,4 +6,5 @@ pyobjc-framework-Cocoa; sys_platform == "darwin"           # media keys, front a
 sounddevice                                                # buddy voice: play on the chosen output
 numpy
 miniaudio
+websockets                                                 # buddy: "Talk to Home"
 edge-tts                                                   # buddy: natural voices (online, optional)
