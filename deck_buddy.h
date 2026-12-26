@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <cstring>
 
-enum HzMood { HZ_CALM, HZ_HOT, HZ_IV, HZ_SLEEP, HZ_HAPPY, HZ_MUSIC, HZ_TIRED, HZ_WORRY, HZ_MORNING, HZ_ALERT, HZ_MOODS };
+enum HzMood { HZ_CALM, HZ_HOT, HZ_IV, HZ_SLEEP, HZ_HAPPY, HZ_MUSIC, HZ_TIRED, HZ_WORRY, HZ_MORNING, HZ_ALERT, HZ_LISTEN, HZ_MOODS };
 
 struct HzLook { uint32_t c[3]; float r, wave, spike, speed; };   // colours, size, waviness, jaggedness, speed
 static const HzLook HZ_LOOK[HZ_MOODS] = {
@@ -21,6 +21,7 @@ static const HzLook HZ_LOOK[HZ_MOODS] = {
     {{0xFF3B3B, 0xF87171, 0xB91C1C}, 205, 18, 32, 1.2f},    // worried (door open at night)
     {{0xFFE066, 0xFFB020, 0xFFF6C2}, 208, 28, 0, 1.4f},     // good morning
     {{0xFF3B3B, 0xF87171, 0xB91C1C}, 205, 18, 32, 1.2f},    // something is wrong / connection lost
+    {{0x2DD4BF, 0x38E8B0, 0xB8FFF2}, 200, 29, 0, 1.6f},     // listening to you
 };
 
 struct HzArt {

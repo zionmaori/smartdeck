@@ -146,6 +146,11 @@ Next to the output you choose the voice: this computer's own (offline) or a natu
 including event and company names, is sent to Microsoft to be spoken; without internet he falls back to the computer's voice. Natural voices include Hebrew.
 With the offline voice, Hebrew events are read out only if a Hebrew voice is installed (Windows: Settings > Time & language > Speech > Add voices).
 
+**Talk to Claude (Windows).** The mic button on his screen opens the Claude desktop app's quick box (Ctrl+Alt+Space) and holds its dictation key
+(Right Ctrl) until you tap Send or Cancel. Needs *Dictate anywhere* in Claude: Settings > Desktop app > Quick write. The app does the listening; the agent only
+presses keys, and presses Enter only when Claude is in front and words arrived. It stops by itself after 2 minutes and sends nothing. Other shortcuts: set them
+in the editor, next to the voice.
+
 In `deck.yaml`, `idle: {buddy: Hezi}` renames him (`off` = plain clock) and `buddy_motion: off` stops the movement; flash again after changing them.
 `python pc_agent.py --buddy` shows today's good morning, `--say "text"` tests the voice. His sentences and rules live in `hezi_state()` in `pc_agent.py`
 (agent restart, no flash); how he looks is `deck_buddy.h`.

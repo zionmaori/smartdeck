@@ -1994,6 +1994,19 @@ def cmd_build(a):
                                   "widgets": [{"label": {"id": "hz_say", "text": "", "text_font": "font_lg", "text_color": Raw("0xF1F5F9"),
                                                          "width": 488, "long_mode": "WRAP", "align": "LEFT_MID"}}]}},
                          *[row(k) for k in range(HZ_ROWS)]]}},
+            # talk to Claude on the PC (pc_agent.py: talk)
+            *[{"button": {"id": i, "x": x, "y": 690, "height": 68, "width": wd, "radius": 34, "shadow_width": 0, "pad_all": 0, "hidden": True,
+                          "bg_color": Raw(bg), "bg_opa": "COVER", "border_width": 1, "border_color": Raw(bd), "border_opa": "COVER",
+                          "layout": {"type": "FLEX", "flex_flow": "ROW", "flex_align_main": "CENTER", "flex_align_cross": "CENTER",
+                                     "flex_align_track": "CENTER", "pad_column": 12},
+                          "widgets": [*([{"label": {"text": glyph("microphone"), "text_font": "icon_chip", "text_color": Raw(fg)}}] if mic else []),
+                                      {"label": {"text": txt, "text_font": "font_chip", "text_color": Raw(fg)}}],
+                          "on_click": [{"lambda": f"id(tk_s) = {st}; id(tk_ms) = millis(); id(hz_show)->execute(); "
+                                                  f"deck_net_send(DECK_NET_VOL, 0, \"/buddy/talk/{cmd}\", true);"}]}}
+              for i, x, wd, bg, bd, fg, txt, mic, st, cmd in (
+                  ("hz_tk", 676, 250, "0x2A220C", "0x5C4A14", "0xFFD43B", "Talk to Claude", True, 1, "start"),
+                  ("hz_tks", 676, 160, "0x2DD4BF", "0x2DD4BF", "0x04201E", "Send", True, 3, "send"),
+                  ("hz_tkc", 852, 136, "0x15181F", "0x2B303B", "0xE5E7EB", "Cancel", False, 0, "cancel"))],
             {"label": {"id": "ic_info", "text": "", "text_font": "font_xs", "hidden": True}},
             {"label": {"id": "ic_hint", "text": "tap anywhere to wake", "text_font": "font_xs", "text_color": Raw("0x5B6472"),
                        "align": "BOTTOM_RIGHT", "x": -56, "y": -26}}]
@@ -2638,6 +2651,9 @@ def cmd_build(a):
                "      id(hz_w).push_back(std::string(1, (char) ('0' + (w[0] | 0))));\n"
                "      id(hz_w).push_back(std::string(w[1] | \"\")); id(hz_w).push_back(std::string(w[2] | \"\"));\n"
                "    }\n"
+               "    int tk = hz[\"tk\"] | 0;   // talking to Claude: 1 opening 2 listening 3 sending 4 sent 5 didn't work\n"
+               "    if (tk != id(tk_s) && millis() - id(tk_ms) > 2500) { if (tk == 2) id(tk_ms) = millis() - 2501; id(tk_s) = tk; }\n"
+               "    id(tk_t) = std::string(hz[\"tt\"] | \"\");\n"
                "    int k = hz[\"k\"] | 0;   // the PC starts speaking about a second from now\n"
                "    if (k != id(hz_k)) { id(hz_k) = k; if (k > 0) id(hz_talk) = (millis() + 900 + (uint32_t) (hz[\"t\"] | 0)) | 1; }\n"
                "    int g = hz[\"g\"] | 0;   // good morning: come forward now, once per greeting\n"
@@ -3064,6 +3080,7 @@ def cmd_build(a):
         "lv_obj_remove_flag(id(idle_clk), LV_OBJ_FLAG_GESTURE_BUBBLE);\n"
         "lv_obj_add_event_cb(id(idle_clk), [](lv_event_t *e) {   // screensaver wake: tap / double tap / hold / swipe up\n"
         "  static uint32_t last = 0;\n"
+        + ("  if (id(tk_s) > 0 && id(tk_s) < 4) return;   // he is listening: only his buttons count\n" if buddy else "") +
         "  lv_event_code_t c = lv_event_get_code(e); int m = id(clock_wake); bool wake = false;\n"
         "  if (c == LV_EVENT_CLICKED) wake = m == 0;\n"
         "  else if (c == LV_EVENT_SHORT_CLICKED && m == 1) { uint32_t n = lv_tick_get(); wake = n - last < 500; last = n; }\n"
@@ -3096,6 +3113,7 @@ def cmd_build(a):
     ]
     if buddy:
         text_chars.update(buddy)
+        text_chars.update("Talk to Claude Send Cancel Opening Claude... I'm listening. What should we do next? Sending it to Claude... Mic On 0:00")
         text_chars.update("Good morning! All done. Have a good one. I lost your Wi-Fi. Trying to reconnect. Napping until your PC answers. I can't reach the agent on your PC. Agent not answering'?()%°0123456789:ZzDoorlockedunlockedPCisoffHome·")
         vis = lambda i, c: f"lv_obj_set_hidden(id({i}), !({c}));\n"
         ln = lock_n[0][0] if lock_n else None
@@ -3117,8 +3135,18 @@ def cmd_build(a):
                    "    if (open && (h >= 23 || h < 6) && m != 2 && m != 9) { m = 7; say = \"Psst. The door is still unlocked.\"; }\n"
                    "    if (bad != 1 && bad != 2) w.push_back(open ? \"1\" : \"0\"), w.push_back(\"Door\"), w.push_back(open ? \"Unlocked\" : \"Locked\");\n"
                    "  } }\n" if ln else "") +
+                "int tk = id(tk_s);\n"
+                "if (tk > 0) {   // talking to Claude\n"
+                "  static const char *T[4] = {\"\", \"Opening Claude...\", \"I'm listening. What should we do next?\", \"Sending it to Claude...\"};\n"
+                "  m = tk == 4 ? 4 : tk == 5 ? 9 : 10; say = tk < 4 ? std::string(T[tk]) : id(tk_t); w.clear();\n"
+                "  if (tk == 2) { int sec = (int) ((millis() - id(tk_ms)) / 1000); std::string pc = deck_pc_name(id(pc_sel));\n"
+                "    w = {\"2\", \"Mic\", str_sprintf(\"On \\u00B7 %d:%02d\", sec / 60, sec % 60), \"0\", \"To\", \"Claude on \" + (pc.empty() ? std::string(\"your PC\") : pc)}; }\n"
+                "}\n"
+                "lv_obj_set_hidden(id(hz_tk), tk != 0 || bad == 1 || bad >= 3 || m == 3);\n"
+                "lv_obj_set_hidden(id(hz_tks), tk != 2); lv_obj_set_hidden(id(hz_tkc), tk != 2);\n"
+                "lv_obj_set_hidden(id(ic_hint), tk > 0 && tk < 4);\n"
                 "static const uint32_t DOT[4] = {0x34D399, 0xFBBF24, 0xF87171, 0xA5B4FC};\n"
-                "static const uint32_t BUB[10] = {0x241C08, 0x2A1705, 0x0A1D2C, 0x15162E, 0x14230F, 0x24140F, 0x201908, 0x2A0F12, 0x241C08, 0x2A0F12};\n"
+                "static const uint32_t BUB[11] = {0x241C08, 0x2A1705, 0x0A1D2C, 0x15162E, 0x14230F, 0x24140F, 0x201908, 0x2A0F12, 0x241C08, 0x2A0F12, 0x0B2622};\n"
                 "id(hz_face) = m;\n"
                 "lv_obj_set_style_bg_color(id(hz_bubble), lv_color_hex(BUB[m]), 0);\n"
                 "lv_obj_set_hidden(id(hz_mute), id(hz_v) == 0);\n"
@@ -3184,7 +3212,12 @@ def cmd_build(a):
         ]
         # once a second: is a connection lost (after a grace time)? + the end of the good morning screen
         BUDDY_TICK = (
-            "\n{ bool vis = !lv_obj_has_flag(id(idle_clk), LV_OBJ_FLAG_HIDDEN) && id(screen_state) < 2;\n"
+            "\nif (id(tk_s) > 0) {   // talking: stay awake, follow the PC closely; never hang here if it goes away\n"
+            "  lv_display_trigger_activity(NULL); id(pc_fetch)->execute();\n"
+            "  if (id(tk_s) == 2) id(hz_show)->execute();\n"
+            "  if (millis() - id(pc_ok_ms) > 20000 || millis() - id(tk_ms) > 160000) { id(tk_s) = 0; id(hz_show)->execute(); }\n"
+            "}\n"
+            "{ bool vis = !lv_obj_has_flag(id(idle_clk), LV_OBJ_FLAG_HIDDEN) && id(screen_state) < 2;\n"
             "  if (!vis) { id(hz_man) = false; if (id(hz_t)) id(hz_t) = 0; }\n"
             "  else if (id(hz_t) && millis() - id(hz_t) > 120000) { id(hz_t) = 0; lv_obj_set_hidden(id(idle_clk), true); lv_display_trigger_activity(NULL); }\n"
             "  if (id(hz_t)) lv_display_trigger_activity(NULL);   // stay bright while saying good morning\n"
@@ -3274,7 +3307,8 @@ def cmd_build(a):
                        {"id": "hz_t", "type": "uint32_t", "initial_value": "0"}, {"id": "hz_face", "type": "int", "initial_value": "0"},
                        {"id": "hz_v", "type": "int", "initial_value": "0"}, {"id": "hz_k", "type": "int", "initial_value": "0"},
                        {"id": "hz_talk", "type": "uint32_t", "initial_value": "0"}, {"id": "hz_bad", "type": "int", "initial_value": "0"},
-                       {"id": "hz_man", "type": "bool", "initial_value": "false"}, {"id": "hz_perf", "type": "std::string", "initial_value": '""'}] if buddy else []),
+                       {"id": "hz_man", "type": "bool", "initial_value": "false"}, {"id": "tk_s", "type": "int", "initial_value": "0"},
+                       {"id": "tk_ms", "type": "uint32_t", "initial_value": "0"}, {"id": "tk_t", "type": "std::string", "initial_value": '""'}, {"id": "hz_perf", "type": "std::string", "initial_value": '""'}] if buddy else []),
                     {"id": "clock_after", "type": "int", "restore_value": True, "initial_value": str(idle_secs(idle.get("clock_after", "5min")))},
                     {"id": "clock_wake", "type": "int", "restore_value": True,
                      "initial_value": str({"tap": 0, "double_tap": 1, "hold": 2, "swipe_up": 3}.get(str(idle.get("clock_wake", "tap")), 0))},
@@ -3429,7 +3463,7 @@ def cmd_build(a):
                    "  static uint32_t game_end = 0;   // when it ends, the idle time starts from zero\n"
                    "  if (id(md_game) && id(pc_ok_ms) && millis() - id(pc_ok_ms) < 90000) {\n"
                    "    game_end = millis() | 1; idle = 0;\n"
-                   "    bool on = !lv_obj_has_flag(id(idle_clk), LV_OBJ_FLAG_HIDDEN)" + (" && !id(hz_man) && id(hz_t) == 0" if buddy else "") + ";\n"
+                   "    bool on = !lv_obj_has_flag(id(idle_clk), LV_OBJ_FLAG_HIDDEN)" + (" && !id(hz_man) && id(hz_t) == 0 && id(tk_s) == 0" if buddy else "") + ";\n"
                    "    if (on || id(screen_state) != 0) { lv_obj_set_hidden(id(idle_clk), true); id(screen_wake)->execute(); }\n"
                    "  } else if (game_end) { idle = std::min(idle, (millis() - game_end) / 1000); }\n"
                    "}\n" if pc_dynamic else "") +

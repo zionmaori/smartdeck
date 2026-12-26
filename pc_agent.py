@@ -560,7 +560,8 @@ VK = {
     "-": 0xBD, "=": 0xBB, "[": 0xDB, "]": 0xDD, ";": 0xBA, "'": 0xDE, ",": 0xBC, ".": 0xBE, "/": 0xBF,
     "\\": 0xDC, "`": 0xC0,
 }
-EXTENDED = {0x5B, 0x2E, 0x2D, 0x24, 0x23, 0x21, 0x22, 0x26, 0x28, 0x25, 0x27, 0xB3, 0xB0, 0xB1, 0xB2, 0xAF, 0xAE, 0xAD}
+VK.update({"right ctrl": 0xA3, "right shift": 0xA1, "right alt": 0xA5, "right win": 0x5C, "left ctrl": 0xA2, "left shift": 0xA0, "left alt": 0xA4})
+EXTENDED = {0xA3, 0xA5, 0x5C, 0x5B, 0x2E, 0x2D, 0x24, 0x23, 0x21, 0x22, 0x26, 0x28, 0x25, 0x27, 0xB3, 0xB0, 0xB1, 0xB2, 0xAF, 0xAE, 0xAD}
 
 if IS_WIN:
     import ctypes
@@ -1068,7 +1069,7 @@ HEB = re.compile(r"[\u0590-\u05FF](?:[\u0590-\u05FF\s\"'\u05F3\u05F4-]*[\u0590-\
 
 
 def voice_cfg(**kw) -> dict:
-    v = {"out": "", "vol": 70, "mute": False, "who": "", **(_hz_store().get("voice") or {})}
+    v = {"out": "", "vol": 70, "mute": False, "who": "", "open": "ctrl+alt+space", "dictate": "right ctrl", **(_hz_store().get("voice") or {})}
     if kw:
         v.update(kw)
         _hz_store(voice=v)
@@ -1259,6 +1260,8 @@ def say(text: str) -> str:
     v = voice_cfg()
     if not v["out"]:
         return "choose an output first"
+    if _talk["s"] in (TK_OPEN, TK_LISTEN, TK_SEND):
+        return "listening to you right now"
     with _say_lock:
         if v["out"] not in list_outputs():
             return f"{v['out']} isn't connected"
@@ -1301,6 +1304,167 @@ def hezi_spoken(x: dict) -> str:
         else:
             out.append(f"{'All day' if k == 'All day' else 'At ' + k}: {v}.")
     return " ".join(out)
+
+
+# ---- "Talk to Claude" on the buddy's screen: opens the Claude desktop app's quick box and holds its dictation key
+# (Settings > Desktop app > Quick write > Dictate anywhere). The app does the listening; this only presses the keys.
+TK_IDLE, TK_OPEN, TK_LISTEN, TK_SEND, TK_DONE, TK_FAIL = range(6)
+TALK_MAX = 120                                       # forgotten: stop by itself, send nothing
+_talk = {"s": TK_IDLE, "t": "", "want": "", "go": threading.Event(), "until": 0.0}
+_talk_lock = threading.Lock()
+
+
+def _talk_set(s: int, text: str = ""):
+    global _np_ver
+    with _np_lock:
+        _talk.update(s=s, t=text, until=time.time() + 8)
+        _np_ver += 1
+
+
+def _front_exe() -> str:
+    """Program name of the window in front, e.g. "claude.exe"."""
+    import ctypes
+    from ctypes import wintypes
+    u32, k32 = _user32(), ctypes.windll.kernel32
+    pid = wintypes.DWORD()
+    u32.GetWindowThreadProcessId(u32.GetForegroundWindow(), ctypes.byref(pid))
+    k32.OpenProcess.restype = wintypes.HANDLE
+    h = k32.OpenProcess(0x1000, False, pid.value)        # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return ""
+    try:
+        buf, n = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
+        return os.path.basename(buf.value).lower() if k32.QueryFullProcessImageNameW(wintypes.HANDLE(h), 0, buf, ctypes.byref(n)) else ""
+    finally:
+        k32.CloseHandle(wintypes.HANDLE(h))
+
+
+def _in_claude() -> bool:
+    return _front_exe().startswith("claude")
+
+
+def _hold(combo: str, down: bool):
+    """Press (or release) keys and leave them that way, with real scan codes so left and right differ."""
+    import ctypes
+    vks = [VK[k.strip().lower()] for k in combo.split("+")]
+    _send([(v, ctypes.windll.user32.MapVirtualKeyW(v, 0), (1 if v in EXTENDED else 0) | (0 if down else 2))
+           for v in (vks if down else reversed(vks))])
+
+
+def _input_mark() -> tuple:
+    """Changes when keys arrive (typed by the app too) or the clipboard changes (pasted)."""
+    import ctypes
+
+    class LII(ctypes.Structure):
+        _fields_ = [("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_uint)]
+    li = LII(ctypes.sizeof(LII), 0)
+    ctypes.windll.user32.GetLastInputInfo(ctypes.byref(li))
+    return li.dwTime, ctypes.windll.user32.GetClipboardSequenceNumber()
+
+
+def _wait_text(limit: float) -> bool:
+    """After the key is let go the app turns the speech into text and types it: wait until that has come and gone quiet."""
+    time.sleep(0.2)
+    start = time.monotonic()
+    mark, got, quiet = _input_mark(), False, start
+    while time.monotonic() - start < limit:
+        time.sleep(0.1)
+        cur = _input_mark()
+        if cur != mark:
+            mark, got, quiet = cur, True, time.monotonic()
+        elif got and time.monotonic() - quiet >= 1.0 and time.monotonic() - start >= 1.5:
+            return True
+    return got
+
+
+def _mic_muted() -> bool:
+    if not IS_WIN:
+        return False
+    import comtypes
+    from ctypes import POINTER, cast
+    from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
+    comtypes.CoInitialize()
+    try:
+        dev = AudioUtilities.GetDeviceEnumerator().GetDefaultAudioEndpoint(1, 0)
+        return bool(cast(dev.Activate(IAudioEndpointVolume._iid_, comtypes.CLSCTX_ALL, None), POINTER(IAudioEndpointVolume)).GetMute())
+    finally:
+        comtypes.CoUninitialize()
+
+
+def _talk_run():
+    v = voice_cfg()
+    held = False
+    try:
+        for k in (v["open"] + "+" + v["dictate"]).split("+"):
+            if VK.get(k.strip().lower()) is None:
+                return _talk_set(TK_FAIL, f"I don't know the key '{k.strip()}'. Check the editor.")
+        if _mic_muted():
+            return _talk_set(TK_FAIL, "Your mic is muted. Unmute it and try again.")
+        for _ in range(2):                                # the shortcut also closes the box if it was open already
+            press_combo(v["open"])
+            end = time.monotonic() + 3
+            time.sleep(0.5)
+            while not _in_claude() and time.monotonic() < end:
+                time.sleep(0.1)
+            if _in_claude():
+                break
+        else:
+            return _talk_set(TK_FAIL, "Claude didn't open. Is the desktop app running?")
+        time.sleep(0.4)
+        if _talk["want"] == "cancel":
+            return _talk_set(TK_IDLE)
+        _hold(v["dictate"], True)
+        held = True
+        _talk_set(TK_LISTEN)
+        end = time.monotonic() + TALK_MAX
+        while not _talk["go"].wait(0.5):
+            if time.monotonic() > end or pc_locked():
+                _talk["want"] = "timeout"
+                break
+        want = _talk["want"]
+        if want == "send":
+            _talk_set(TK_SEND)
+        _hold(v["dictate"], False)
+        held = False
+        got = _wait_text(15 if want == "send" else 6)
+        if want == "send":
+            if not got:
+                return _talk_set(TK_FAIL, "I didn't get any words. Is the right mic selected?")
+            if not _in_claude():
+                return _talk_set(TK_FAIL, "Another window came to the front, so I didn't send it.")
+            press_combo("enter")
+            return _talk_set(TK_DONE, "Sent. The answer is on your PC.")
+        if got and _in_claude():                          # cancelled: take the words out again
+            press_combo("ctrl+a, backspace")
+        _talk_set(*((TK_FAIL, "I stopped listening after 2 minutes. Nothing was sent.") if want == "timeout" else (TK_IDLE,)))
+    except Exception as e:  # noqa: BLE001
+        import traceback
+        _agent_log("talk: " + traceback.format_exc())
+        _talk_set(TK_FAIL, f"That didn't work: {type(e).__name__}"[:80])
+    finally:
+        if held:                                          # never leave Ctrl stuck
+            _hold(v["dictate"], False)
+
+
+def talk(cmd: str) -> dict:
+    with _talk_lock:
+        busy = _talk["s"] in (TK_OPEN, TK_LISTEN, TK_SEND)
+        if cmd == "start" and not busy:
+            why = "Talking to Claude works on Windows only for now." if not IS_WIN else \
+                  "Your PC is locked." if pc_locked() else \
+                  f"Your mic is in use by {_air.get('app') or 'a call'}." if _air.get("on") else \
+                  "One second, I'm still talking." if _say_lock.locked() else ""
+            if why:
+                _talk_set(TK_FAIL, why)
+            else:
+                _talk["want"] = ""
+                _talk["go"].clear()
+                _talk_set(TK_OPEN)
+                threading.Thread(target=_talk_run, name="talk", daemon=True).start()
+        elif cmd in ("send", "cancel") and _talk["s"] in (TK_OPEN, TK_LISTEN):
+            _talk["want"] = cmd
+            _talk["go"].set()
+    return {"ok": True, "s": _talk["s"]}
 
 
 def voice_state() -> int:
@@ -1400,6 +1564,8 @@ def _hezi_thread():
                 _say_later("lost", "I lost Home Assistant. I'm trying to reconnect.", bool(locked_at), ivt)
             said_ha = lost or (said_ha and not _panel_ha["ok"])
             cur["v"] = voice_state()
+            if _talk["s"] >= TK_DONE and now > _talk["until"]:
+                _talk_set(TK_IDLE)
             with _np_lock:
                 # a new mood or sentence goes out at once; changing numbers at most once a minute (weak Wi-Fi link)
                 if cur != _hz and ((cur["m"], cur["s"], cur["v"]) != (_hz.get("m"), _hz.get("s"), _hz.get("v")) or time.monotonic() - sent >= 60):
@@ -1676,7 +1842,8 @@ class Handler(BaseHTTPRequestHandler):
                     out["jm"] = dict(_jm)
                 out["air"] = dict(_air)
                 if _hz:
-                    out["hz"] = {**_hz, "k": _say["k"], **({"t": _say["t"]} if _say["t"] else {})}
+                    out["hz"] = {**_hz, "k": _say["k"], **({"t": _say["t"]} if _say["t"] else {}),
+                                 **({"tk": _talk["s"], "tt": _talk["t"]} if _talk["s"] else {})}
                 if _upd["ask"]:                                 # deckgen.py flash: show the update screen (once)
                     out["up"] = 1
                 out["sbr"] = sound_state()
@@ -1797,6 +1964,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._reply(401, {"ok": False, "error": "bad token"})
             threading.Thread(target=jm_refresh, daemon=True).start()
             return self._reply(200, {"ok": True})
+        if path in ("/buddy/talk/start", "/buddy/talk/send", "/buddy/talk/cancel"):      # "Talk to Claude"
+            if not self._panel_ok():
+                return self._reply(401, {"ok": False, "error": "bad token"})
+            return self._reply(200, talk(path.rsplit("/", 1)[1]))
         if path == "/buddy/mute":                               # speaker button on the buddy's screen
             if not self._panel_ok():
                 return self._reply(401, {"ok": False, "error": "bad token"})
@@ -1855,7 +2026,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._reply(200, {"ok": True, "version": d["version"]})
         if path == "/api/voice":
             v = voice_cfg(out=str(data.get("out", ""))[:200], vol=max(5, min(100, int(data.get("vol", 70)))), mute=bool(data.get("mute")),
-                          who=data.get("who") if data.get("who") in NATURAL else "")
+                          who=data.get("who") if data.get("who") in NATURAL else "",
+                          open=str(data.get("open") or "ctrl+alt+space")[:40], dictate=str(data.get("dictate") or "right ctrl")[:40])
             return self._reply(200, {"ok": True, **v})
         if path == "/api/voice/test":
             name = str((_cache.get("cfg") or {}).get("greeting_name") or "")
@@ -2237,7 +2409,7 @@ def _caps_in_use(cap: str) -> list:
                         stop = winreg.QueryValueEx(sub, "LastUsedTimeStop")[0]
                     except OSError:
                         continue
-                    if start and not stop and not _air_ignored(name):
+                    if start and not stop and not _air_ignored(name) and not (_talk["s"] and "claude" in name.lower()):
                         found.append(name)
             except OSError:
                 continue

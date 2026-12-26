@@ -148,6 +148,11 @@ kbd { background:#0E1324; border:1px solid var(--line); border-radius:6px; paddi
       <label style="margin:0;display:flex;gap:10px;align-items:center">Volume <input type="range" id="vvol" min="5" max="100" step="5" style="width:150px"></label>
       <button id="vtest">Test</button>
     </div>
+    <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:12px">
+      <span class="note">Talk to Claude: the desktop app's shortcuts</span>
+      <label style="margin:0;display:flex;gap:10px;align-items:center">Open <input id="vopen" style="width:170px" placeholder="ctrl+alt+space"></label>
+      <label style="margin:0;display:flex;gap:10px;align-items:center">Dictate (held) <input id="vdict" style="width:130px" placeholder="right ctrl"></label>
+    </div>
   </section>
   </div>
   <aside class="panel" id="panel"><div class="empty-panel">Select a tile to edit it,<br>or click an empty slot to add one.</div></aside>
@@ -601,7 +606,7 @@ async function loadVoice() {
   const names = voice.out && !voice.outs.includes(voice.out) ? [voice.out, ...voice.outs] : voice.outs;
   $("#vout").innerHTML = `<option value="">Off (text only)</option>` + names.map((n) =>
     `<option value="${esc(n)}" ${n === voice.out ? "selected" : ""}>${esc(n)}${voice.outs.includes(n) ? "" : " (not connected)"}</option>`).join("");
-  $("#vvol").value = voice.vol;
+  $("#vvol").value = voice.vol; $("#vopen").value = voice.open || ""; $("#vdict").value = voice.dictate || "";
   $("#vwho").innerHTML = `<option value="">This computer's voice (offline)</option><optgroup label="Natural (online)">` +
     Object.entries(voice.voices || {}).map(([k, n]) => `<option value="${k}" ${k === voice.who ? "selected" : ""}>${esc(n)}</option>`).join("") + "</optgroup>";
   voiceNote();
@@ -611,10 +616,10 @@ function voiceNote(t) {
     (voice.who ? " Natural voice: what he says is sent to Microsoft to be spoken." : voice.heb ? "" : " No Hebrew voice found, so Hebrew events aren't read out.");
 }
 async function saveVoice() {
-  const r = await fetch("/api/voice", { method: "POST", body: JSON.stringify({ out: $("#vout").value, vol: +$("#vvol").value, who: $("#vwho").value, mute: voice.mute }) }).then((x) => x.json()).catch(() => null);
+  const r = await fetch("/api/voice", { method: "POST", body: JSON.stringify({ out: $("#vout").value, vol: +$("#vvol").value, who: $("#vwho").value, open: $("#vopen").value, dictate: $("#vdict").value, mute: voice.mute }) }).then((x) => x.json()).catch(() => null);
   if (r && r.ok) { Object.assign(voice, r); voiceNote(voice.out ? "Saved. Press Test to hear him." : "Off. He only writes."); } else voiceNote("Couldn't save");
 }
-$("#vout").onchange = saveVoice; $("#vvol").onchange = saveVoice; $("#vwho").onchange = saveVoice;
+$("#vout").onchange = saveVoice; $("#vvol").onchange = saveVoice; $("#vwho").onchange = saveVoice; $("#vopen").onchange = saveVoice; $("#vdict").onchange = saveVoice;
 $("#vtest").onclick = async () => {
   $("#vtest").disabled = true; voiceNote("Speaking…");
   const r = await fetch("/api/voice/test", { method: "POST", body: "{}" }).then((x) => x.json()).catch(() => ({ error: "the agent stopped answering. Start it again with python pc_agent.py --install" }));
