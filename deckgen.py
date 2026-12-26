@@ -793,6 +793,9 @@ def cmd_build(a):
     # where his picture is on the glass, which is mounted turned (800 x 1280): screen 42, 102 -> panel
     hz_rot = int(cfg.get("rotation", 90))
     hz_px, hz_py = {90: (800 - 102 - 576, 42), 270: (102, 1280 - 42 - 576)}.get(hz_rot, (42, 102))
+    # small Hezi, always peeking over the tiles of the desk layout (deck.yaml idle: {buddy_peek: off})
+    buddy_peek = bool(buddy) and str(cfg.get("layout", "desk")).lower() != "tabs" and \
+        str((cfg.get("idle") or {}).get("buddy_peek", "on")).lower() not in ("off", "false", "no", "none")
     buddy_move = str((cfg.get("idle") or {}).get("buddy_motion", "on")).lower() not in ("off", "false", "no", "none")
     lock_n = []                     # [(tile number, name)] of the first door lock: Hezi keeps an eye on it
     # deck.yaml layout: desk (default) = one screen, PC section on top + Job updates & Home below, no tabs;
@@ -1170,7 +1173,7 @@ def cmd_build(a):
                                              "widgets": [{"label": {"text": glyph("emoticon-happy-outline"), "text_font": "icon_s" if desk else "icon_chip",
                                                                     "text_color": Raw("0xFFD43B")}},
                                                          {"label": {"text": bidi(buddy)[:12], "text_font": "font_tile" if desk else "font_chip"}}],
-                                             "on_click": [{"script.execute": "hz_open"}]}}] if buddy else []),
+                                             "on_click": [{"script.execute": "hz_open"}]}}] if buddy and not buddy_peek else []),
                                          {"button": {
                                              "id": "pc_sw", "hidden": not desk, "height": 44 if desk else 50, "width": "SIZE_CONTENT", "radius": 25,
                                              "styles": "nav_style", "pad_left": 18, "pad_right": 18, "pad_top": 0, "pad_bottom": 0,
@@ -1370,6 +1373,9 @@ def cmd_build(a):
                                 "flex_align_cross": "START", "pad_row": 12},
                      "widgets": mode_bar + [grid("desk_pc_grid", DESK_W, DESK_PC_GRID_H, DESK_GAP,
                                                  pc_secs[0]["widgets"] if pc_secs else [])]}},
+            # his feet are at y 160, the top edge of the tiles (128 x 104 = HzPeek); tap = the full screen
+            *([{"canvas": {"id": "hz_peek", "x": 836, "y": 56, "width": 128, "height": 104, "transparent": True, "clickable": True,
+                           "on_click": [{"script.execute": "hz_open"}]}}] if buddy_peek else []),
             {"obj": {"id": "desk_home", "x": DESK_X, "y": 512, "width": DESK_W, "height": DESK_BOTTOM_H, "bg_opa": "TRANSP",
                      "border_width": 0, "radius": 0, "pad_all": 0, "scrollable": False,
                      "layout": {"type": "FLEX", "flex_flow": "ROW", "flex_align_main": "START",
@@ -2658,7 +2664,7 @@ def cmd_build(a):
                "    if (k != id(hz_k)) { id(hz_k) = k; if (k > 0) id(hz_talk) = (millis() + 900 + (uint32_t) (hz[\"t\"] | 0)) | 1; }\n"
                "    int g = hz[\"g\"] | 0;   // good morning: come forward now, once per greeting\n"
                "    if (g > 0 && g != id(hz_g)) { id(hz_g) = g; " + ("if (lv_obj_has_flag(id(ivp_panel), LV_OBJ_FLAG_HIDDEN)) " if jobmail_on else "") + "id(hz_greet)->execute(); }\n"
-               "    else if (!lv_obj_has_flag(id(idle_clk), LV_OBJ_FLAG_HIDDEN)) id(hz_show)->execute();\n"
+               "    else " + ("" if buddy_peek else "if (!lv_obj_has_flag(id(idle_clk), LV_OBJ_FLAG_HIDDEN)) ") + "id(hz_show)->execute();\n"
                "  } }\n" if buddy else "") +
             "{ JsonObject md = doc[\"md\"].as<JsonObject>();\n"
             "  if (!md.isNull()) {\n"
@@ -3201,6 +3207,31 @@ def cmd_build(a):
                 "static uint32_t fps_t = 0; if (fps_t == 0 || t0 - fps_t > 20000) { busy = 0; fps_t = t0; sum_draw = sum_push = 0; }\n"
                 "if (++busy == 150) { id(hz_perf) = str_sprintf(\"%u-%u-%u\", (unsigned) (1500000 / std::max<uint32_t>(1, t0 - fps_t)),\n"
                 "    (unsigned) (sum_draw / 150), (unsigned) (sum_push / 150)); busy = 0; fps_t = t0; sum_draw = sum_push = 0; }\n"}]},
+            *([{"id": "hz_peek_draw", "then": [{"lambda":
+                "static HzPeek *pk = nullptr; static uint32_t last = 0, look_at = 0, blink_at = 0, blink_end = 0, pop_at = 0, pop_end = 0;\n"
+                "static float up = 0, look = 0, look_to = 0; static int was = -1;\n"
+                "uint32_t t = millis(); int m = id(hz_face) == 8 ? 0 : id(hz_face);\n"
+                "bool moving = up > 0.02f || fabsf(look_to - look) > 0.05f || blink_end;\n"
+                f"const bool MOVE = {'true' if buddy_move else 'false'};\n"
+                "if (!MOVE && m == was) return;\n"
+                "if (t - last < (moving ? 45u : m == 3 ? 400u : 110u) && m == was) return;\n"
+                "lv_draw_buf_t *db = lv_canvas_get_draw_buf(id(hz_peek));\n"
+                "if (db == nullptr || db->data == nullptr || db->header.stride != HzPeek::W * 4) return;\n"
+                "if (pk == nullptr) { RAMAllocator<HzPeek> al; pk = al.allocate(1); if (pk == nullptr) return; new (pk) HzPeek(); pop_at = t + 8000; look_at = t + 3000; blink_at = t + 2000; }\n"
+                "float dt = last ? std::min(0.3f, (t - last) / 1000.0f) : 0.05f; last = t; was = m;\n"
+                "// looks around, blinks, and pops up about once a minute (not in Game mode, not while asleep or before an interview)\n"
+                "if ((int32_t) (t - look_at) >= 0) { look_to = look_to != 0 ? 0 : (random_uint32() & 1) ? 1 : -1; look_at = t + (look_to != 0 ? 1200 : 3500 + random_uint32() % 5000); }\n"
+                "if (blink_end && (int32_t) (t - blink_end) >= 0) blink_end = 0;\n"
+                "if ((int32_t) (t - blink_at) >= 0) { blink_end = (t + 130) | 1; blink_at = t + 2500 + random_uint32() % 4500; }\n"
+                "bool calm = m == 0 || m == 4 || m == 1 || m == 6;\n"
+                "if ((int32_t) (t - pop_at) >= 0) { if (calm && !id(md_game)) pop_end = t + 2300; pop_at = t + 40000 + random_uint32() % 40000; }\n"
+                "bool pop = (int32_t) (pop_end - t) > 0 && pop_end;\n"
+                "bool dance = MOVE && !id(md_game) && (pop || m == 5);\n"
+                "float to = !MOVE ? 0 : pop ? 1 : m == 5 && !id(md_game) ? 0.65f : m == 9 || m == 7 ? 0.25f : 0;\n"
+                "up += (to - up) * std::min(1.0f, dt * 9); if (to == 0 && up < 0.02f) up = 0;\n"
+                "look += ((m == 3 || pop ? 0 : look_to) - look) * std::min(1.0f, dt * 10);\n"
+                "pk->draw((uint32_t *) db->data, m, dt, up, look, blink_end != 0, dance);\n"
+                "lv_obj_invalidate(id(hz_peek));\n"}]}] if buddy_peek else []),
             # the buddy button: show him now, at the normal brightness; he dims after clock_after like he always does
             {"id": "hz_open", "then": [{"lambda":
                 "id(hz_man) = true; lv_display_trigger_activity(NULL); id(idle_fill)->execute(); lv_obj_set_hidden(id(idle_clk), false);"}]},
@@ -3483,6 +3514,12 @@ def cmd_build(a):
             *([{"interval": "8ms", "then": [{"lambda":
                 "if (!lv_obj_has_flag(id(idle_clk), LV_OBJ_FLAG_HIDDEN) && id(screen_state) < 2 && lv_obj_has_flag(id(ota_ov), LV_OBJ_FLAG_HIDDEN)"
                 + (" && lv_obj_has_flag(id(ivp_panel), LV_OBJ_FLAG_HIDDEN)" if jobmail_on else "") + ") id(hz_draw)->execute();"}]}] if buddy else []),
+            # small Hezi: only while the home screen is really showing, and never while a finger is on the glass
+            *([{"interval": "15ms", "then": [{"lambda":
+                "if (id(screen_state) >= 2 || !lv_obj_has_flag(id(idle_clk), LV_OBJ_FLAG_HIDDEN) || !lv_obj_has_flag(id(ota_ov), LV_OBJ_FLAG_HIDDEN)\n"
+                "    || lv_display_get_inactive_time(NULL) < 500 || lv_tileview_get_tile_active(id(main_tv)) != id(scr_pc)) return;\n"
+                "for (auto *o : {" + ", ".join(f"id({x})" for x in popup_ids if x != "dimmer") + "}) if (!lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) return;\n"
+                "id(hz_peek_draw)->execute();"}]}] if buddy_peek else []),
             {"interval": "3s", "then": [
                 # green only while Home Assistant itself is connected (state-subscribed client), not log viewers
                 {"lambda": "lv_obj_set_style_bg_color(id(ha_dot), lv_color_hex(api::global_api_server->is_connected(true) "

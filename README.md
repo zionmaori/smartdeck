@@ -121,7 +121,7 @@ template:
 
 ## Hezi, the desk buddy
 
-When nobody touches the panel for a while (`idle: clock_after`), Hezi takes over the screen (or tap the **Hezi** button next to the PC switch): ribbons of light with a simple face, a big clock, what he thinks, and why.
+When nobody touches the panel for a while (`idle: clock_after`), Hezi takes over the screen (or tap the small one peeking over the tiles): ribbons of light with a simple face, a big clock, what he thinks, and why.
 
 | Colour and face | When |
 | --- | --- |
@@ -150,6 +150,9 @@ With the offline voice, Hebrew events are read out only if a Hebrew voice is ins
 (Right Ctrl) until you tap Send or Cancel. Needs *Dictate anywhere* in Claude: Settings > Desktop app > Quick write. The app does the listening; the agent only
 presses keys, and presses Enter only when Claude is in front and words arrived. It stops by itself after 2 minutes and sends nothing. Other shortcuts: set them
 in the editor, next to the voice.
+
+On the home screen a small Hezi always peeks over the tiles, in the same mood. He pops up about once a minute (never in Game mode) and holds still while you
+touch the screen. `buddy_peek: off` replaces him with a button.
 
 In `deck.yaml`, `idle: {buddy: Hezi}` renames him (`off` = plain clock) and `buddy_motion: off` stops the movement; flash again after changing them.
 `python pc_agent.py --buddy` shows today's good morning, `--say "text"` tests the voice. His sentences and rules live in `hezi_state()` in `pc_agent.py`

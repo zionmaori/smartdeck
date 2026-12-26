@@ -246,3 +246,88 @@ struct HzArt {
     else bow(50, 48, 24);
   }
 };
+
+// The small one that peeks over the tiles on the home screen. Transparent (ARGB8888) and an ordinary LVGL canvas, so
+// pop-ups cover him and every theme shines through. W x H is about a thirtieth of the big one.
+struct HzPeek {
+  static const int W = 128, H = 104;
+  uint8_t c[H][W][4];                        // r g b (black behind) + how solid
+  float phase = 0, beat = 0, r = 50, spike = 0;
+
+  void dab(int x, int y, uint32_t col, float k) {
+    if ((unsigned) x >= (unsigned) W || (unsigned) y >= (unsigned) H || k <= 0) return;
+    if (k > 1) k = 1;
+    uint8_t *p = c[y][x];
+    p[0] = std::max<uint8_t>(p[0], (uint8_t) (((col >> 16) & 255) * k));
+    p[1] = std::max<uint8_t>(p[1], (uint8_t) (((col >> 8) & 255) * k));
+    p[2] = std::max<uint8_t>(p[2], (uint8_t) ((col & 255) * k));
+    p[3] = std::max<uint8_t>(p[3], (uint8_t) (255 * k));
+  }
+  void line(float x0, float y0, float x1, float y1, float half, uint32_t col, float k) {
+    float dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy, h = half + 1;
+    int ya = std::max(0, (int) (std::min(y0, y1) - h)), yb = std::min(H - 1, (int) (std::max(y0, y1) + h));
+    int xa = std::max(0, (int) (std::min(x0, x1) - h)), xb = std::min(W - 1, (int) (std::max(x0, x1) + h));
+    for (int y = ya; y <= yb; y++)
+      for (int x = xa; x <= xb; x++) {
+        float u = l2 > 0 ? std::min(1.0f, std::max(0.0f, ((x - x0) * dx + (y - y0) * dy) / l2)) : 0;
+        float ex = x - x0 - u * dx, ey = y - y0 - u * dy, d2 = ex * ex + ey * ey;
+        if (d2 < (half + 0.5f) * (half + 0.5f)) dab(x, y, col, (half + 0.5f - sqrtf(d2)) * k);
+      }
+  }
+  // up: 0 = only the eyes show, 1 = popped up; look: -1 .. 1
+  void draw(uint32_t *out, int m, float dt, float up, float look, bool blink, bool dance) {
+    if (m < 0 || m >= HZ_MOODS) m = 0;
+    const HzLook &L = HZ_LOOK[m];
+    phase = fmodf(phase + dt * L.speed, 628.3185f);
+    beat = fmodf(beat + dt * (dance ? 6.5f : 1.6f), 628.3185f);
+    spike += ((L.spike > 0 ? 7.0f : 0.0f) - spike) * std::min(1.0f, dt * 5);
+    memset(c, 0, sizeof(c));
+    float cx = W / 2 + (dance ? 3 * sinf(beat) : 0), cy = 92 - 30 * up + (dance ? -3 * fabsf(cosf(beat)) : 1.5f * sinf(beat));
+    float tilt = dance ? 0.14f * sinf(beat) : 0, ct = cosf(tilt), st = sinf(tilt);
+    // dim inside with a little glow
+    for (int y = 0; y < H; y++)
+      for (int x = 0; x < W; x++) {
+        float d2 = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+        if (d2 >= 44 * 44) continue;
+        float q = 1 - d2 / (44 * 44);
+        dab(x, y, L.c[0], 0.17f * q);
+        c[y][x][3] = std::max<uint8_t>(c[y][x][3], (uint8_t) (std::min(1.0f, q * 5) * 170));
+      }
+    for (int k = 0; k < 7; k++) {
+      float qx = 0, qy = 0;
+      for (int i = 0; i <= 72; i++) {
+        float a = 6.2831853f * i / 72, rr = r * (0.86f + 0.045f * k) + 5 * sinf(3 * a + phase + k * 0.6f) * cosf(2 * a - phase + k * 0.4f);
+        if (spike > 0.3f) rr += spike * (fabsf(fmodf(a * 2.8647890f + k * 0.2f, 2.0f) - 1) - 0.5f);
+        float x = cx + rr * cosf(a), y = cy + rr * sinf(a);
+        if (i && std::min(y, qy) < H + 2) line(qx, qy, x, y, k % 3 == 0 ? 1.0f : 0.3f, L.c[k % 3], k % 3 == 0 ? 1.0f : 0.75f);
+        qx = x; qy = y;
+      }
+    }
+    uint32_t ink = m == HZ_SLEEP ? 0xC7D2FE : 0xFFFDF0;
+    float e = look * 8;
+    auto ln = [&](float x0, float y0, float x1, float y1) {
+      x0 += e; x1 += e;
+      line(cx + x0 * ct - y0 * st, cy + x0 * st + y0 * ct, cx + x1 * ct - y1 * st, cy + x1 * st + y1 * ct, 2.6f, ink, 1);
+    };
+    auto bow = [&](float hw, float y, float sag) {
+      float px = -hw, py = y;
+      for (int i = 1; i <= 8; i++) { float u = i / 8.0f, x = -hw + 2 * hw * u, yy = y + sag * 4 * u * (1 - u); ln(px, py, x, yy); px = x; py = yy; }
+    };
+    if (m == HZ_SLEEP || blink) { ln(-20, -9, -10, -9); ln(10, -9, 20, -9); }
+    else if (m == HZ_IV) { ln(-22, -13, -9, -8); ln(22, -13, 9, -8); }
+    else if (m == HZ_ALERT || m == HZ_WORRY) { ln(-20, -16, -11, -2); ln(20, -16, 11, -2); }
+    else if (m == HZ_MUSIC) { ln(-22, -6, -16, -13); ln(-16, -13, -10, -6); ln(22, -6, 16, -13); ln(16, -13, 10, -6); }
+    else { ln(-15, -16, -15, m == HZ_TIRED ? -9 : -2); ln(15, -16, 15, m == HZ_TIRED ? -9 : -2); }
+    if (m == HZ_ALERT || m == HZ_WORRY) bow(14, 24, -8);
+    else if (m == HZ_IV || m == HZ_SLEEP) bow(9, 20, 0);
+    else bow(15, 16, 8);
+    for (int y = 0; y < H; y++)
+      for (int x = 0; x < W; x++) {
+        const uint8_t *p = c[y][x];
+        uint32_t A = p[3];
+        if (!A) { out[y * W + x] = 0; continue; }
+        auto un = [&](uint32_t v) { return std::min<uint32_t>(255, v * 255 / A); };
+        out[y * W + x] = A << 24 | un(p[0]) << 16 | un(p[1]) << 8 | un(p[2]);
+      }
+  }
+};
