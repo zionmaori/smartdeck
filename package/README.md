@@ -3,7 +3,7 @@
 SmartDeck turns a 10.1" touch panel into a set of buttons for your PC: open apps, mute the mic, control music and more.
 If you use Home Assistant, it can also control your home, and Hezi, the desk buddy, can take voice commands.
 
-This is an early version. If a step doesn't work, note what the setup page says and tell whoever gave you SmartDeck.
+This is an early version. If a step doesn't work, note what the setup page says and [report it here](https://github.com/zionmaori/smartdeck/issues).
 
 ## What you need
 
@@ -15,8 +15,8 @@ This is an early version. If a step doesn't work, note what the setup page says 
 
 ## Set it up
 
-1. **Install it on the PC.** Run `SmartDeckSetup.exe` and press **Install**. Windows may warn about an unknown publisher: choose
-   **More info**, then **Run anyway**, but only if you got the file from someone you trust. If Windows asks about network access
+1. **Install it on the PC.** Download [SmartDeckSetup.exe](https://github.com/zionmaori/smartdeck/raw/main/package/out/SmartDeckSetup.exe), run it and press **Install**. Windows may warn about an unknown publisher: choose
+   **More info**, then **Run anyway**, but only if you downloaded it from this page. If Windows asks about network access
    for Python, allow it on **private networks**.
 2. **Install it on the panel.** Connect the panel to the PC with the USB cable. On the page that opened, choose the USB port and the
    batch number from the sticker on the panel, then press **Install**. It takes a few minutes. This replaces everything on the panel.
@@ -61,4 +61,4 @@ A tap locks a lock. Opening it needs a long press.
 - If you choose one of Hezi's natural voices, the text he says is sent to Microsoft to be spoken.
 - To update, run the newer `SmartDeckSetup.exe`. Your buttons and settings stay.
 - To remove it, open Windows **Settings**, then **Apps**, and uninstall SmartDeck. This also deletes your buttons and settings.
-- The panel firmware includes open-source software (GPL). You may ask whoever gave you SmartDeck for its source code.
+- The panel firmware includes open-source software (GPL). Its source code is in [this repository](https://github.com/zionmaori/smartdeck).
