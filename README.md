@@ -1,5 +1,7 @@
 # SmartDeck
 
+> **New here and got `SmartDeckSetup.exe`?** Follow the simple guide: [package/README.md](package/README.md)
+
 A desk panel for the **Guition JC8012P4A1** (10.1", ESP32-P4) that works as a **stream deck for your Windows PC**
 and a **Home Assistant control panel**. It runs native ESPHome + LVGL firmware with no browser or kiosk, so it boots in
 seconds and stays responsive.
