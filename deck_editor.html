@@ -105,15 +105,28 @@ input:focus, select:focus { outline:none; border-color:var(--teal); }
 .cpart small { display:block; color:var(--muted); font-size:11px; }
 .cpart.own small { color:var(--teal); }
 kbd { background:#0E1324; border:1px solid var(--line); border-radius:6px; padding:1px 6px; font-size:12px; }
+header { flex-wrap:wrap; gap:10px; }
+#status { max-width:230px; font-size:13px; }
+.layouts { display:grid; grid-template-columns:repeat(4,1fr); gap:9px; }
+.layouts button { flex-direction:column; gap:7px; padding:11px; border:2px solid var(--line); }
+.layouts svg { width:100%; max-width:116px; }
+.layouts button[aria-pressed=true] { border-color:var(--teal); color:var(--teal); background:#112929; }
+#swatches { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+#swatches button { padding:6px 9px; border-radius:15px; font-size:13px; }
+#swatches b { width:13px; height:13px; border-radius:100%; background:var(--swatch); }
+#swatches [aria-pressed=true] { border-color:var(--swatch); }
+#viewSample { color:var(--teal); font-size:14px; }
+@media(max-width:1080px){ main{grid-template-columns:1fr} header{position:static} }
 </style>
 </head>
 <body>
 <header>
   <span class="i" style="font-size:26px;color:var(--teal)">&#xF0379;</span>
   <h1>SmartDeck Editor</h1>
+  <a href="/features" style="color:var(--teal);font-weight:600;text-decoration:none">Features</a>
   <span id="status">Loading…</span>
   <span class="sp"></span>
-  <label style="margin:0;color:var(--muted)">Theme</label>
+  <label for="theme" style="margin:0;color:var(--muted)">Theme</label>
   <select id="theme" style="width:auto"></select>
   <label style="margin:0;color:var(--muted)">Grid</label>
   <select id="gridsel" style="width:auto"></select>
@@ -124,6 +137,12 @@ kbd { background:#0E1324; border:1px solid var(--line); border-radius:6px; paddi
 </header>
 <main>
   <div class="left">
+  <section class="cbar">
+    <div class="top"><h3>Panel layout</h3><span class="note" id="layoutNote"></span>
+    <a id="viewSample" target="_blank" rel="noopener" hidden>Preview design</a></div>
+    <div class="layouts" role="group" aria-label="Panel layout" id="designs"></div>
+    <div id="swatches" role="group" aria-label="Pulse themes"></div>
+  </section>
   <section class="cbar">
     <div class="top"><h3>Colours</h3><span class="note" id="cnote"></span><button id="creset">Reset to theme</button></div>
     <div class="cparts" id="cparts"></div>
@@ -210,7 +229,49 @@ function autoSub(a) {
   if (t === "type") return "Types text";
   return "Run";
 }
-function state() { return JSON.stringify({ tiles, theme, colors, music, grid, icon, apps }); }
+let design = "desk", designs = {}, panelReady = null, hasPreview = false, remembered = {};
+function state() { return JSON.stringify({ tiles, design, theme, colors, music, grid, icon, apps }); }
+const diagrams = {
+  desk:  [[1,1,98,9],[1,13,98,7],[1,23,98,23,6,2],[1,49,40,17],[44,49,55,17,3,3]],
+  orbit: [[1,1,21,9],[81,1,18,6],[1,13,33,6],[1,22,98,23,6,2],[1,48,38,18],[42,48,57,18,3,3]],
+  relay: [[1,1,98,10],[1,14,38,5],[1,22,59,33,4,3],[1,58,59,8],[63,22,36,21,2,3],[63,46,36,20]],
+  pulse: [[1,1,25,65],[29,1,33,6],[29,10,70,30,4,3],[29,43,70,15,3,2],[29,61,70,5]]
+};
+function diagram(id) {
+  const parts = diagrams[id].map(([x,y,w,h,cols=1,rows=1],i)=>Array.from({length:cols*rows},(_,j)=>
+    `<rect x="${x+j%cols*w/cols}" y="${y+Math.floor(j/cols)*h/rows}" width="${w/cols-1.5}" height="${h/rows-1.5}" rx="1.4" opacity="${i===0||cols>1&&j===0?1:.48}"/>`).join("")).join("");
+  return `<svg viewBox="0 0 100 67" fill="currentColor" aria-hidden="true">${parts}</svg>`;
+}
+function designUI(){
+  const selected = designs[design];
+  if (!selected) return;
+  $("#designs").innerHTML = Object.entries(designs).map(([id,d]) =>
+    `<button data-layout="${id}" aria-pressed="${id===design}">${diagram(id)}${esc(d.name)}</button>`).join("");
+  $("#swatches").innerHTML = design==="pulse" ? Object.keys(themes).filter(n=>n.startsWith("Pulse ")||n==="SignalRGB").map(n =>
+    `<button data-palette="${esc(n)}" style="--swatch:${themes[n].accent}" aria-pressed="${theme===n}"><b></b>${esc(n.replace(/^Pulse /,""))}</button>`).join("") : "";
+  $("#swatches").style.display = design==="pulse"?"flex":"none";
+  $("#layoutNote").textContent = panelReady===false && design!=="desk" ? "Update the panel firmware to switch layouts." :
+    ({desk:"Original dashboard and custom grid",orbit:"Six columns with weather and home controls",relay:"Four columns with Home on the right",pulse:"Four columns with Hezi, PC stats and music"})[design];
+  const link=$("#viewSample");
+  link.hidden=!hasPreview || design==="desk";
+  link.href="/designs#"+design+(design==="pulse"&&theme.startsWith("Pulse ")?"/"+theme.slice(6).toLowerCase():"");
+  $("#theme").value=theme;
+  $("#gridsel").disabled=design!=="desk";
+  $("#gridsel").title=design==="desk"?"Desk grid":"Saved Desk grid. This layout uses "+selected.cols+" columns.";
+}
+$("#designs").onclick=e=>{
+  const b=e.target.closest("[data-layout]");
+  if(!b||design===b.dataset.layout)return;
+  remembered[design]=theme;
+  design=b.dataset.layout;
+  theme=remembered[design]||designs[design].theme;
+  designUI();applyGrid();applyTheme();renderGrid();refreshSave();
+};
+$("#swatches").onclick=e=>{
+  const b=e.target.closest("[data-palette]");
+  if(b){theme=b.dataset.palette;designUI();applyTheme();refreshSave()}
+};
+function viewColumns(){ return designs[design]?.cols || grid.cols; }
 const MODE_IC = { "code-braces": "\u{F0169}", "controller": "\u{F02B4}", "party-popper": "\u{F1056}" };
 function renderModes() {
   $("#modetabs").innerHTML = modes.map((m, i) => `<button data-m="${i}" class="${i === mode ? "on" : ""}"><span class="i">${MODE_IC[m.icon] || ""}</span>${m.name}${i === activeMode ? '<span class="live">● on panel</span>' : ""}</button>`).join("");
@@ -224,10 +285,11 @@ function renderModes() {
 // same maths as the panel: 1224 x 584 px area, 18 px gaps
 function applyGrid() {
   MAX = grid.cols * grid.rows;
-  const w = (1224 - (grid.cols - 1) * 18) / grid.cols, h = (584 - (grid.rows - 1) * 18) / grid.rows;
+  const cols=viewColumns();
+  const w = (1224 - (cols - 1) * 18) / cols, h = design==="desk"?(584 - (grid.rows - 1) * 18) / grid.rows:w*.68;
   cellW = w; cellH = h;
   const g = $("#grid").style;
-  g.setProperty("--cols", grid.cols); g.setProperty("--aspect", `${w}/${h}`);
+  g.setProperty("--cols", cols); g.setProperty("--aspect", `${w}/${h}`);
   g.setProperty("--chip", `${Math.round({ s: 40, m: 52, l: 68 }[icon] * Math.min(1, w / 189, h / 182 * 1.15))}px`);
 }
 function dirty() { return state() !== saved; }
@@ -240,7 +302,7 @@ function palette() {
   const b = themes[theme]; if (!b) return null;
   const own = colors[theme] || {}, t = { accent: "#5EEAD4", ...b, ...own };
   if (own.tile && !own.chip && b.chip === b.tile) t.chip = own.tile;
-  if (!own.border) t.border = mixc(t.text, b.border, 0.3);      // the panel brightens the theme's border the same way
+  if (!own.border) t.border = b.tb || mixc(t.text, b.border, 0.3);
   return t;
 }
 function contrast(a, b) {
@@ -263,7 +325,7 @@ function renderColors(t) {
     el.querySelector("small").textContent = v.toUpperCase();
   });
   const low = contrast(t.text, t.tile) < 3 ? "Text is hard to read on the buttons" : contrast(t.text, t.bg) < 3 ? "Text is hard to read on the background" : "";
-  $("#cnote").textContent = low || `Click a colour to change it in ${theme}. Save to send it to the panel.`;
+  $("#cnote").textContent = low || (theme === "SignalRGB" ? "Follows the colours of your SignalRGB effect. A colour you pick here stays fixed." : `Click a colour to change it in ${theme}. Save to send it to the panel.`);
   $("#cnote").classList.toggle("warn", !!low);
   $("#creset").disabled = !Object.keys(own).length;
 }
@@ -311,17 +373,17 @@ function widgetHtml(t, s) {
 function renderGrid() {
   const g = $("#grid");
   g.innerHTML = "";
-  const pos = place(), used = new Set();
-  pos.forEach((p) => { for (let k = 0; k < p.s; k++) used.add(p.r * grid.cols + p.c + k); });
+  const cols=viewColumns(), pos = place(cols), used = new Set();
+  pos.forEach((p) => { for (let k = 0; k < p.s; k++) used.add(p.r * cols + p.c + k); });
   const last = pos.length ? pos[pos.length - 1] : null;
-  const nextCell = last ? last.r * grid.cols + last.c + last.s : 0;      // where a new 1-wide tile would go
+  const nextCell = last ? last.r * cols + last.c + last.s : 0;
   const items = tiles.map((t, i) => ({ i, t, p: pos[i] }));
   for (let cell = 0; cell < grid.cols * grid.rows; cell++)
-    if (!used.has(cell)) items.push({ i: -1, p: { c: cell % grid.cols, r: Math.floor(cell / grid.cols), s: 1 }, add: cell === nextCell && tiles.length < MAXSLOTS });
+    if (!used.has(cell)) items.push({ i: -1, p: { c: cell % cols, r: Math.floor(cell / cols), s: 1 }, add: cell === nextCell && tiles.length < MAXSLOTS });
   for (const { i, t, p, add } of items) {
     const d = document.createElement("div");
     const wide = t && t.widget;
-    d.className = "slot" + (t ? "" : " empty") + (wide ? " w" + (p.s === 1 ? " one" : "") : "") + (t && p.r >= grid.rows ? " nofit" : "")
+    d.className = "slot" + (t ? "" : " empty") + (wide ? " w" + (p.s === 1 ? " one" : "") : "") + (t && design==="desk" && p.r >= grid.rows ? " nofit" : "")
                 + (t && selKind === "tile" && i === sel ? " sel" : "");
     d.style.gridColumn = `${p.c + 1} / span ${p.s}`; d.style.gridRow = p.r + 1;
     if (p.s === 2) d.style.aspectRatio = `${2 * cellW + 18}/${cellH}`;
@@ -576,6 +638,7 @@ async function load() {
   if (!Array.isArray(entities)) entities = entities.entities || [];
   icons = ic; brand = bc; themes = th; tiles = lay.tiles || []; music = lay.music || []; theme = lay.theme || "Midnight"; colors = lay.colors || {};
   grid = lay.grid || { cols: 6, rows: 3 }; icon = lay.icon || "m";
+  designs=lay.designs||{};design=lay.design||"desk";panelReady=lay.layout_ready;hasPreview=lay.preview;remembered={};
   modes = lay.modes || [{ name: "Work", icon: "code-braces", apps: [] }]; activeMode = lay.active || 0;
   apps = (modes[mode] && modes[mode].apps) || [];
   renderModes();
@@ -583,6 +646,7 @@ async function load() {
   $("#iconsel").value = icon;
   applyGrid();
   $("#theme").innerHTML = Object.keys(themes).map((n) => `<option ${n === theme ? "selected" : ""}>${n}</option>`).join("");
+  designUI();
   applyTheme();
   saved = state();
   sel = -1; selKind = "tile"; renderGrid(); renderMusic(); renderPanel(); refreshSave();
@@ -595,7 +659,7 @@ $("#save").onclick = async () => {
   if (!fits(grid.cols, grid.rows)) { setStatus("Some tiles don't fit the grid (marked red) - make a widget 1 tile wide, delete a tile or pick a bigger grid"); return; }
   const badPl = music.find((p) => !p.name.trim() || !p.url.trim());
   if (badPl) { setStatus("Every playlist needs a name and a link"); return; }
-  const r = await fetch("/api/layout", { method: "POST", body: JSON.stringify({ tiles, theme, colors, music, grid, icon, mode, apps }) }).then((x) => x.json()).catch(() => ({ ok: false }));
+  const r = await fetch("/api/layout", { method: "POST", body: JSON.stringify({ tiles, design, theme, colors, music, grid, icon, mode, apps }) }).then((x) => x.json()).catch(() => ({ ok: false }));
   if (r.ok) { saved = state(); refreshSave(); setStatus(`Saved · the panel updates in a few seconds`); }
   else setStatus(`Save failed: ${r.error || "agent not reachable"}`);
 };
@@ -625,10 +689,14 @@ $("#vtest").onclick = async () => {
   const r = await fetch("/api/voice/test", { method: "POST", body: "{}" }).then((x) => x.json()).catch(() => ({ error: "the agent stopped answering. Start it again with python pc_agent.py --install" }));
   $("#vtest").disabled = false; voiceNote(r.ok ? (r.note ? "Used the offline voice. " + r.note : "Did you hear him?") : "Didn't work: " + r.error);
 };
-loadVoice();
+// installed by SmartDeck Setup: his voice is on the Features page, and home devices are tiles of their own, not widgets
+fetch("/api/features").then((r) => r.json()).then((f) => {
+  if (!f.public) return loadVoice();
+  $("#voice").hidden = true; WTYPES.splice(WTYPES.findIndex(([k]) => k === "w:ha"), 1);
+}).catch(loadVoice);
 $("#revert").onclick = () => load();
 $("#apps").oninput = () => { apps = $("#apps").value.split(/[,\s]+/).map((a) => a.trim().toLowerCase()).filter(Boolean); refreshSave(); };
-$("#theme").onchange = () => { theme = $("#theme").value; applyTheme(); refreshSave(); };
+$("#theme").onchange = () => { theme = $("#theme").value; designUI(); applyTheme(); refreshSave(); };
 $("#creset").onclick = () => { delete colors[theme]; applyTheme(); refreshSave(); };
 $("#gridsel").onchange = () => {
   const [c, r] = $("#gridsel").value.split("x").map(Number);

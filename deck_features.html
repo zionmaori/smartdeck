@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>SmartDeck</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark;--bg:#0B0F1E;--card:#161B2C;--tile:#1C2030;--in:#0E1324;--line:#2E3347;--ink:#F8FAFC;--mut:#A9B2C1;--teal:#2DD4BF;--dk:#06201C}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header{border-bottom:1px solid var(--line)}
+.wrap{max-width:1240px;margin:auto;padding:16px}
+header .wrap{display:flex;gap:12px 20px;align-items:center;flex-wrap:wrap}
+h1{font-size:22px;margin:0;font-weight:600}h2{font-size:32px;line-height:1.1;margin:0 0 8px;text-wrap:balance}h3{font-size:18px;margin:0}
+p{margin:0 0 12px;max-width:66ch}.mut,small{color:var(--mut);font-size:14px}
+nav{display:flex;gap:6px;background:var(--in);padding:4px;border-radius:14px;margin-inline-start:auto}
+nav a{color:var(--mut);text-decoration:none;padding:10px 16px;border-radius:11px;font-weight:600}nav a[aria-current]{background:var(--teal);color:var(--dk)}
+button,select,input{font:inherit;color:var(--ink)}
+button{background:var(--tile);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:8px 18px;cursor:pointer}
+button.pri{background:var(--teal);color:var(--dk);border-color:var(--teal);font-weight:600}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+input[type=text],select{width:100%;background:var(--in);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:8px 12px}
+[hidden]{display:none!important}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:28px;align-items:start;padding-block:24px}
+.side{position:sticky;top:16px}
+.card{background:var(--card);border-radius:20px;padding:18px 20px;margin-bottom:16px}
+.sw{display:flex;gap:14px;align-items:center;cursor:pointer;min-height:44px}.sw>span{flex:1}.sw small{display:block}
+.sw input{appearance:none;flex:none;width:52px;height:30px;border-radius:15px;background:#3A4058;position:relative;margin:0;cursor:pointer;transition:background .15s}
+.sw input::after{content:"";position:absolute;width:24px;height:24px;border-radius:50%;background:#fff;top:3px;left:3px;transition:left .15s}
+.sw input:checked{background:var(--teal)}.sw input:checked::after{left:25px}.sw input:disabled{opacity:.4}
+.body{border-top:1px solid var(--line);margin-top:14px;padding-top:14px;display:grid;gap:14px}
+.f{display:grid;gap:6px}.g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.dev{display:flex;flex-wrap:wrap;gap:8px}.dev button{padding:6px 14px;border-radius:22px}.dev button[aria-pressed=true]{border-color:var(--teal);background:#123B3B}
+.ok{color:var(--teal)}
+/* the panel */
+.frame{background:#05070d;border-radius:26px;padding:3%;box-shadow:0 24px 60px #0009;border:1px solid #333a50}
+.scr{container-type:inline-size;aspect-ratio:1280/800;background:#101426;border-radius:10px;overflow:hidden;position:relative}
+.scr>div{position:absolute;inset:0;padding:2cqw;font-size:1.9cqw;line-height:1.25}
+.desk{display:grid;grid-template-rows:auto 1fr;gap:1.6cqw}
+.bar{display:flex;align-items:center;justify-content:space-between}.bar b{font-size:4cqw;font-weight:600}
+.dots i{display:inline-block;width:1.2cqw;height:1.2cqw;border-radius:50%;background:var(--teal);margin-inline:1.4cqw .5cqw}
+.areas{display:grid;gap:1.6cqw;min-height:0}
+.t{background:#1D2338;border-radius:1.8cqw;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.8cqw;text-align:center;overflow:hidden}
+.t svg{width:4.4cqw;height:4.4cqw}.keys,.home{display:grid;gap:1.2cqw;min-height:0}
+.home .t{background:#143237;align-items:flex-start;padding:1.4cqw 1.8cqw;text-align:start;gap:0}.home small,.t small{font-size:1.6cqw}
+.peek{display:flex;align-items:center;justify-content:center;min-height:0}.peek svg{width:auto;height:100%;max-width:100%}
+.mid{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.8cqw;text-align:center}.mid>b{font-size:4.6cqw;line-height:1.1;font-weight:600}.mid .code{font-size:11cqw;letter-spacing:1.4cqw;color:var(--teal);font-variant-numeric:tabular-nums}
+.bub{background:#1D2338;border-radius:3cqw;padding:1.4cqw 3cqw;font-size:2.8cqw}
+.net{width:56%;display:grid;gap:1cqw}.net span{background:#1D2338;border-radius:1.4cqw;padding:1.3cqw 2cqw;text-align:start;font-size:2.2cqw}.net span:first-child{background:var(--teal);color:var(--dk)}
+.views{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}.views button[aria-pressed=true]{border-color:var(--teal);color:var(--teal)}
+ol{list-style:none;margin:20px 0;padding:0;display:grid;gap:8px}ol button{width:100%;text-align:start;display:flex;gap:14px;align-items:center;min-height:56px}
+ol b{flex:none;width:30px;height:30px;border-radius:50%;background:#2A2F42;display:grid;place-items:center}ol [aria-current] b,ol .done b{background:var(--teal);color:var(--dk)}ol button[aria-current]{border-color:var(--teal)}
+.codein{display:flex;gap:8px}.codein span{flex:1;max-width:54px;height:60px;background:var(--in);border:1px solid var(--teal);border-radius:10px;display:grid;place-items:center;font-size:26px}
+.prog{height:10px;background:var(--in);border-radius:5px;overflow:hidden}.prog i{display:block;height:100%;width:62%;background:var(--teal)}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}.side{position:static;order:-1}nav{margin:0;width:100%}nav a{flex:1;text-align:center}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.err{color:#FCA5A5}.note{background:#2B2410;border-radius:14px;padding:12px 16px;margin:0 0 16px}
+.pick{max-height:230px;overflow:auto;background:var(--in);border:1px solid var(--line);border-radius:10px;padding:6px}
+.pick label{display:flex;gap:10px;align-items:center;padding:7px 8px;border-radius:8px;cursor:pointer}.pick label:hover{background:var(--tile)}.pick input{width:18px;height:18px;accent-color:var(--teal)}.pick small{margin-inline-start:auto}
+details{margin-top:6px}summary{cursor:pointer;color:var(--mut)}input[type=password]{width:100%;background:var(--in);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:8px 12px}
+.prog i{width:0;transition:width .3s}input[type=range]{width:100%}button:disabled{opacity:.45;cursor:default}
+fieldset{border:0;padding:0;margin:0}
+</style></head><body>
+<header><div class="wrap"><h1>SmartDeck</h1>
+<nav><a href="/edit">Buttons</a><a href="/features">Features</a><a href="/setup">Panel setup</a></nav></div></header>
+<main class="wrap">
+<section id="vsetup" class="two" hidden><div><h2>Set up a new panel</h2><p class="mut">For the 10.1" Guition JC8012P4A1. Other panels won't work.</p><ol id="steps"></ol><div class="card" id="step"></div></div>
+<div class="side"><div class="frame"><div class="scr" id="s1"></div></div><p class="mut" id="cap" style="margin-top:14px"></p></div></section>
+<section id="vfeat" class="two" hidden><div><h2>Choose what your panel does</h2><p class="mut" id="lead">Changes reach the panel a few seconds after you save.</p>
+<p class="note" id="own" hidden>Your own panel has Home Assistant, Hezi and voice commands built in, so these switches don't change it. They work in the version for new people.</p>
+<fieldset id="all">
+<div class="card"><label class="sw"><span><h3>Home Assistant</h3><small>Lights, switches, climate and locks on the panel</small></span><input type="checkbox" id="ha"></label>
+<div class="body" id="haB"><div class="g2"><label class="f"><small>Address</small><input type="text" id="url" placeholder="http://homeassistant.local:8123" spellcheck="false"></label><label class="f"><small>Access token (stays on this PC)</small><input type="password" id="token" autocomplete="off"></label></div>
+<small>In Home Assistant open your profile, then Security, and create a long-lived access token.</small>
+<div class="row"><button id="test">Connect and list devices</button><span id="tr" role="status"></span></div>
+<div class="f" id="devB"><small id="devN"></small><input type="text" id="find" placeholder="Search devices" aria-label="Search devices"><div class="pick" id="devs"></div><small>A tap switches a device. Locks lock with a tap and open only with a long press.</small></div></div></div>
+<div class="card"><label class="sw"><span><h3>Hezi, the desk buddy</h3><small>The face on the home and idle screens. Off shows a plain clock.</small></span><input type="checkbox" id="hezi"></label>
+<div class="body" id="hzB"><div class="g2"><label class="f"><small>His name</small><input type="text" id="name" maxlength="14"></label><label class="f"><small>Your name, for his greetings (optional)</small><input type="text" id="greeting" maxlength="20"></label></div>
+<label class="sw"><span>Show him on the home screen</span><input type="checkbox" id="peek"></label>
+<label class="sw"><span>Let him speak<small>Good morning, reminders and answers</small></span><input type="checkbox" id="speak"></label>
+<div id="spB"><div class="g2"><label class="f"><small>Speaker</small><select id="out"></select></label><label class="f"><small>Voice</small><select id="who"></select></label></div>
+<label class="f" style="margin-top:14px"><small>Volume</small><input type="range" id="vol" min="5" max="100" step="5"></label></div></div></div>
+<div class="card"><label class="sw"><span><h3>Voice commands</h3><small id="tkN"></small></span><input type="checkbox" id="talk"></label>
+<div class="body" id="tkB"><div class="g2"><label class="f"><small>Microphone</small><select id="mic"></select></label><label class="f"><small>Voice assistant in Home Assistant</small><select id="pipe"></select></label></div>
+<small>The microphone is on only after you tap his face. The sound goes to your Home Assistant.</small></div></div>
+<div class="row"><button class="pri" id="save">Save to panel</button><span id="sv" role="status"></span></div></fieldset></div>
+<div class="side"><div class="frame"><div class="scr" id="s2"></div></div><div class="views" id="views"></div></div></section>
+</main>
+<script>{
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const api=(p,b)=>fetch(p,b?{method:'POST',body:JSON.stringify(b)}:{}).then(r=>r.json()).catch(()=>({ok:false,error:'SmartDeck on this PC stopped answering. Restart the PC and try again.'}));
+const KEYS=[['Browser','<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/>'],['Terminal','<path d="M4 6l6 6-6 6M12 19h8"/>'],['Files','<path d="M3 6h6l2 3h10v10H3z"/>'],['Mute mic','<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3M4 4l16 16"/>'],['Screenshot','<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>'],['Lock PC','<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>'],['Play','<path d="M7 4l13 8-13 8z"/>'],['Next','<path d="M5 5l10 7-10 7zM19 5v14"/>'],['Volume','<path d="M4 9v6h4l5 4V5L8 9zM17 9q3 3 0 6"/>'],['Settings','<path d="M4 7h16M4 12h16M4 17h16M8 5v4M15 10v4M10 15v4"/>'],['Downloads','<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>'],['Desktop','<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/>']];
+const face=`<svg viewBox="0 0 200 170" aria-hidden="true"><circle cx="16" cy="88" r="15" fill="#C9D2DC"/><circle cx="184" cy="88" r="15" fill="#C9D2DC"/><circle cx="12" cy="88" r="6" fill="#2DD4BF"/><circle cx="188" cy="88" r="6" fill="#2DD4BF"/><rect x="18" y="10" width="164" height="150" rx="66" fill="#EEF2F6"/><rect x="36" y="44" width="128" height="84" rx="40" fill="#0A0E1A"/><rect x="66" y="66" width="17" height="36" rx="8.5" fill="#2DD4BF"/><rect x="117" y="66" width="17" height="36" rx="8.5" fill="#2DD4BF"/></svg>`;
+const ico=p=>`<svg viewBox="0 0 24 24" fill="none" stroke="#2DD4BF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+
+const SETUP=location.pathname==='/setup';
+const S={ha:false,hezi:false,peek:true,speak:false,talk:false,name:'Hezi',view:'Home screen',step:0},MAX=12;
+let F=null,V=null,sel=[],found=null,DEV=[],U={ports:[],state:'idle',pct:0,text:''},port='',model='',fresh=true,ran=false;
+function desk(){const pk=S.hezi&&S.peek,d=S.ha?S.on:[],bottom=pk||d.length,n=bottom?8:12;
+ return `<div class="desk"><div class="bar"><span class="dots" style="margin-inline-start:-1.4cqw"><i></i>PC${S.ha?'<i></i>Home':''}</span><b>16:32</b><span>Tue 29 Dec</span></div><div class="areas" style="grid-template-rows:${bottom?'2.1fr 1fr':'1fr'}"><div class="keys" style="grid-template-columns:repeat(4,minmax(0,1fr))">${KEYS.slice(0,n).map(k=>`<div class="t">${ico(k[1])}${k[0]}</div>`).join('')}</div>${bottom?`<div style="display:grid;gap:1.2cqw;min-height:0;grid-template-columns:${pk&&d.length?'1fr 3.4fr':'1fr'}">${pk?`<div class="peek">${face}</div>`:''}${d.length?`<div class="home" style="grid-template-columns:repeat(${Math.min(3,d.length)},minmax(0,1fr))">${d.map(i=>`<div class="t">${esc(DEV[i][0])}</div>`).join('')}</div>`:''}</div>`:''}</div></div>`}
+function idle(){return S.hezi?`<div class="mid"><div style="height:58%">${face.replace('<svg','<svg style="height:100%"')}</div><b>16:32</b><span class="bub">All quiet. Have a good one!</span></div>`:'<div class="mid"><b style="font-size:20cqw">16:32</b><span style="font-size:3cqw">Tuesday, 29 December</span></div>'}
+function listen(){return `<div class="mid"><div style="height:58%">${face.replace('<svg','<svg style="height:100%"')}</div><b>Talk now. I'm listening.</b><span class="bub">"Turn on the living room"</span></div>`}
+
+const NAMES={'JC8012P4A1-V2':'2624 or higher','JC8012P4A1':'Lower than 2624'};
+const P=[()=>'<div style="background:#030407"></div>',()=>'<div class="mid"><b>Choose your Wi-Fi</b><div class="net"><span>Home network</span><span>Guest</span></div></div>',desk];
+const CAP=['The panel stays dark while it installs, then starts by itself.','The panel lists the networks it can see.','Ready to use.'];
+const TITLES=['Install the panel software','Connect the panel to Wi-Fi','Choose features'];
+function stepBody(){
+ if(S.step===0){
+  const busy=U.state==='busy',ms=(F.firmware.models||[]);
+  if(busy)return `<p>Keep the cable in until it says it's done. This takes 2 to 4 minutes.</p><div class="prog"><i style="width:${U.pct}%"></i></div><p class="mut" role="status" style="margin:10px 0 0">${esc(U.text)}, ${U.pct}%</p>`;
+  if(U.state==='done'&&ran)return `<p class="ok" role="status">Installed. This PC and the panel are paired.</p><div class="row"><button class="pri" data-go="1">Next</button></div>`;
+  return `<p>Plug the panel into this PC with a USB cable. Installing replaces everything that is on the panel now.</p>
+  <div class="g2"><label class="f"><small>USB port</small><select id="port">${U.ports.length?(U.ports.length>1?'<option value="">Choose…</option>':'')+U.ports.map(p=>`<option value="${esc(p.port)}" ${p.port===port?'selected':''}>${esc(p.name)} (${esc(p.port)})</option>`).join(''):'<option value="">No panel found yet</option>'}</select></label>
+  <label class="f"><small>Batch number on the panel's sticker</small><select id="model"><option value="">Choose…</option>${ms.map(x=>`<option value="${x}" ${x===model?'selected':''}>${NAMES[x]||x}</option>`).join('')}</select></label></div>
+  <small>The wrong batch only shows stripes on the screen. Install again with the other choice.</small>
+  <label class="sw" style="margin-top:8px"><span>Start fresh<small>Also forgets the panel's saved Wi-Fi</small></span><input type="checkbox" id="fresh" ${fresh?'checked':''}></label>
+  ${U.state==='error'&&ran?`<p class="err" role="alert">${esc(U.text)}</p>`:''}
+  <div class="row" style="margin-top:12px"><button class="pri" id="install" ${port&&model?'':'disabled'}>Install</button><button data-go="1">Skip, it's already installed</button></div>
+  <details><summary>The panel isn't in the list</summary><p class="mut" style="margin-top:8px">Try another cable: many only charge. Try the panel's other USB socket. If Windows shows an unknown device, it needs the CH340 driver from wch-ic.com.</p></details>`}
+ if(S.step===1)return `<p>Unplug the panel from the PC and use a 5 V, 2 A wall adapter. Then pick your network on the panel and type its password there. It must be a 2.4 GHz network, the same one this PC is on.</p>
+  <p class="${F.panel?'ok':'mut'}" role="status">${F.panel?'The panel is connected to this PC.':'Waiting for the panel…'}</p>
+  <div class="row"><button data-go="0">Back</button><button class="pri" data-go="2" ${F.panel?'':'disabled'}>Next</button></div>
+  <details><summary>It doesn't connect</summary><p class="mut" style="margin-top:8px">If the panel lists no networks, press "Update Wi-Fi chip" on it and wait a minute.<br>If the panel is on Wi-Fi but this page still waits, Windows is blocking it: open "Allow an app through Windows Firewall" and tick Python for private networks. Guest networks often block devices from each other.</p></details>`;
+ return `<p>Home Assistant, Hezi and voice commands start switched off. Turn on what you want now, or later.</p><div class="row"><a href="/features" style="color:var(--teal)">Choose features</a><a href="/edit" style="color:var(--teal)">Edit the buttons</a></div>`}
+let shown='';
+function drawSetup(){
+ $('steps').innerHTML=TITLES.map((s,i)=>`<li><button data-go="${i}" class="${i<S.step?'done':''}" ${i===S.step?'aria-current="step"':''} ${i===2&&!F.panel?'disabled':''}><b>${i<S.step?'✓':i+1}</b>${s}</button></li>`).join('');
+ const h=`<h3>${TITLES[S.step]}</h3><div style="margin-top:8px">${stepBody()}</div>`;
+ if(h!==shown){const o=$('step').querySelector('details')?.open;shown=h;$('step').innerHTML=h;const d=$('step').querySelector('details');if(d&&o)d.open=true}
+ $('s1').innerHTML=P[S.step]();$('cap').textContent=CAP[S.step]}
+async function pollSetup(){
+ const [u,f]=await Promise.all([api('/api/setup'),api('/api/features')]);
+ if(u.ports)U=u;if(f.hezi)F=f;
+ if(U.state==='busy')ran=true;
+ if(!U.ports.some(p=>p.port===port))port=U.ports.length===1?U.ports[0].port:'';
+ if(document.activeElement?.tagName!=='SELECT')drawSetup();
+ setTimeout(pollSetup,U.state==='busy'?700:2000)}
+function drawFeatures(){
+ for(const k of ['ha','hezi','peek','speak'])$(k).checked=S[k];
+ const can=S.ha&&S.hezi,tk=can&&S.talk;$('talk').checked=tk;$('talk').disabled=!can;$('tkN').textContent=can?'Tap his face and say what you want':'Needs Home Assistant and Hezi switched on';
+ $('haB').hidden=!S.ha;$('hzB').hidden=!S.hezi;$('spB').hidden=!S.speak;$('tkB').hidden=!tk;
+ $('devB').hidden=!found&&!sel.length;$('devN').textContent=`Devices on the panel: ${sel.length} of ${MAX}`;
+ const q=$('find').value.trim().toLowerCase(),list=(found||sel).filter(d=>!q||(d.name+' '+d.entity).toLowerCase().includes(q));
+ const lost=found?sel.filter(d=>!found.some(x=>x.entity===d.entity)&&!q):[];
+ $('devs').innerHTML=[...lost,...list].slice(0,300).map(d=>{const on=sel.some(x=>x.entity===d.entity);return `<label><input type="checkbox" data-e="${esc(d.entity)}" ${on?'checked':''} ${!on&&sel.length>=MAX?'disabled':''}><span dir="auto">${esc(d.name)}</span><small>${esc(d.entity.split('.')[0].replace('_',' '))}</small></label>`}).join('')||'<small>Nothing found</small>';
+ DEV=sel.map(d=>[d.name,'']);S.on=sel.map((_,i)=>i);S.name=$('name').value||'Hezi';
+ const V=['Home screen','Idle screen'].concat(tk?['Listening']:[]);if(!V.includes(S.view))S.view=V[0];
+ $('views').innerHTML=V.map(v=>`<button data-v="${v}" aria-pressed="${v===S.view}">${v}</button>`).join('');
+ $('s2').innerHTML={'Home screen':desk,'Idle screen':idle,Listening:listen}[S.view]()}
+const say=(i,t,ok)=>{$(i).textContent=t;$(i).className=ok?'ok':'err'};
+const opts=(names,cur,first)=>(first===null?'':`<option value="">${first}</option>`)+[...new Set([...(cur?[cur]:[]),...names])].map(n=>`<option ${n===cur?'selected':''} value="${esc(n)}">${esc(n)}</option>`).join('');
+async function list(quiet){
+ if(!quiet)say('tr','Connecting…',true);
+ const r=await api('/api/features/devices',{url:$('url').value,token:$('token').value});
+ if(!r.ok){if(!quiet||F.ha.on)say('tr',r.error,false);return}
+ found=r.devices;$('pipe').innerHTML=opts(r.assistants,F.voice.pipeline,'Preferred assistant');say('tr',`Connected. ${found.length} devices found.`,true);drawFeatures()}
+async function initFeatures(){
+ S.ha=F.ha.on;S.hezi=F.hezi.on;S.peek=F.hezi.peek;S.talk=F.voice.on;sel=F.ha.devices;
+ $('url').value=F.ha.url;$('token').placeholder=F.ha.has_token?'Saved. Leave empty to keep it.':'';$('name').value=F.hezi.name;$('greeting').value=F.hezi.greeting;
+ $('pipe').innerHTML=opts([],F.voice.pipeline,'Preferred assistant');$('mic').innerHTML=opts([],F.voice.mic,'Default microphone');
+ $('own').hidden=F.public;$('lead').hidden=!F.public;$('all').disabled=!F.public;drawFeatures();
+ if(!F.public)return;
+ if(F.ha.url&&F.ha.has_token)list(true);
+ const [v,m]=await Promise.all([api('/api/voice'),api('/api/mics')]);
+ if(Array.isArray(m))$('mic').innerHTML=opts(m,F.voice.mic,'Default microphone');
+ if(v.outs){V=v;S.speak=!!v.out;$('out').innerHTML=opts(v.outs,v.out,v.out?null:'Choose…');$('vol').value=v.vol;
+  $('who').innerHTML='<option value="">This PC\'s voice (offline)</option>'+Object.entries(v.voices||{}).map(([k,n])=>`<option value="${esc(k)}" ${k===v.who?'selected':''}>${esc(n)}, natural (sends text to Microsoft)</option>`).join('')}
+ drawFeatures()}
+async function save(){
+ if(S.hezi&&S.speak&&V&&!$('out').value)return say('sv','Choose a speaker for him first.',false);
+ $('save').disabled=true;
+ const r=await api('/api/features',{ha:{on:S.ha,url:$('url').value,token:$('token').value,devices:sel},hezi:{on:S.hezi,peek:S.peek,name:$('name').value,greeting:$('greeting').value},voice:{on:S.ha&&S.hezi&&S.talk,mic:$('mic').value,pipeline:$('pipe').value}});
+ let ok=r.ok;if(ok&&V){const v=await api('/api/voice',{...V,out:S.speak?$('out').value:'',who:$('who').value,vol:+$('vol').value});ok=v.ok}
+ $('save').disabled=false;
+ if(ok){F={...F,...r};$('token').value='';$('token').placeholder=F.ha.has_token?'Saved. Leave empty to keep it.':''}
+ say('sv',ok?'Saved. The panel updates in a few seconds.':r.error||'Could not save.',ok)}
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.go!==undefined){S.step=+b.dataset.go;drawSetup()}
+ else if(b.dataset.v){S.view=b.dataset.v;drawFeatures()}
+ else if(b.id==='test')list();else if(b.id==='save')save();
+ else if(b.id==='install'){ran=true;const r=await api('/api/setup',{port,model,fresh});U=r.ok?{...U,state:'busy',pct:0,text:'Connecting to the panel'}:{...U,state:'error',text:r.error};drawSetup()}});
+document.addEventListener('change',e=>{const t=e.target;
+ if(t.id==='port')port=t.value;else if(t.id==='model')model=t.value;else if(t.id==='fresh')fresh=t.checked;
+ else if(t.dataset.e){const d=(found||sel).find(x=>x.entity===t.dataset.e);sel=t.checked?[...sel,d]:sel.filter(x=>x.entity!==t.dataset.e)}
+ else if(t.id in S)S[t.id]=t.checked;
+ if(SETUP){t.blur();drawSetup()}else{$('sv').textContent='';drawFeatures()}});
+document.addEventListener('input',e=>{if(e.target.id==='find'||e.target.id==='name')drawFeatures()});
+document.querySelectorAll('nav a').forEach(a=>a.pathname===location.pathname&&a.setAttribute('aria-current','page'));
+api('/api/features').then(f=>{if(!f.hezi){document.querySelector('main').textContent=f.error;return}F=f;
+ if(!f.public)document.querySelector('nav a[href="/setup"]').hidden=true;
+ $(SETUP&&f.public?'vsetup':'vfeat').hidden=false;if(SETUP&&f.public)pollSetup();else initFeatures()});
+}</script></body></html>

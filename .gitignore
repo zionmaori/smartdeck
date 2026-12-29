@@ -41,3 +41,9 @@ pc_name.txt
 *.bundle
 buddy.json
 agent_crash.log
+
+# version for other people (package/build.py)
+package/out/
+package/firmware/
+smartdeck-panel.yaml
+settings.json

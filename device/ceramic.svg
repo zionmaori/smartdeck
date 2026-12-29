@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="420" height="350" viewBox="0 0 420 350">
+  <title>Hezi — Ceramic housing</title>
+  <defs>
+    <linearGradient id="porcelain" x1=".38" x2=".63" y1="0" y2="1">
+      <stop stop-color="#fcfbf9"/><stop offset=".05" stop-color="#e8e4e2"/>
+      <stop offset=".28" stop-color="#c3bfbd"/><stop offset=".71" stop-color="#aaa6a1"/>
+      <stop offset=".94" stop-color="#77746f"/><stop offset="1" stop-color="#4e5050"/>
+    </linearGradient>
+    <radialGradient id="rim" cx=".51" cy=".49" r=".54">
+      <stop offset=".69" stop-color="#222428" stop-opacity="0"/><stop offset=".91" stop-color="#3d3533" stop-opacity=".15"/>
+      <stop offset=".956" stop-color="#eaded3" stop-opacity=".29"/><stop offset="1" stop-color="#fff" stop-opacity=".6"/>
+    </radialGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#ddffff" stop-opacity=".85"/><stop offset=".08" stop-color="#bbeee7" stop-opacity=".42"/>
+      <stop offset=".24" stop-color="#a6b8b7" stop-opacity="0"/><stop offset=".72" stop-color="#fff" stop-opacity="0"/>
+      <stop offset=".94" stop-color="#fff2e3" stop-opacity=".4"/><stop offset="1" stop-color="#fff" stop-opacity=".94"/>
+    </linearGradient>
+    <linearGradient id="metal" x1=".1" y1="0" x2=".8" y2="1">
+      <stop stop-color="#272729"/><stop offset=".12" stop-color="#e2dcd1"/><stop offset=".24" stop-color="#6d706d"/>
+      <stop offset=".44" stop-color="#28282a"/><stop offset=".75" stop-color="#121417"/><stop offset=".97" stop-color="#696562"/>
+    </linearGradient>
+    <linearGradient id="gasket" x1="0" y1="0" x2=".15" y2="1">
+      <stop stop-color="#625f5d"/><stop offset=".16" stop-color="#171719"/><stop offset=".72" stop-color="#373637"/><stop offset=".99" stop-color="#e4dad0"/>
+    </linearGradient>
+    <radialGradient id="glass">
+      <stop stop-color="#070b0d"/><stop offset=".67" stop-color="#040709"/>
+      <stop offset=".91" stop-color="#101617"/><stop offset=".985" stop-color="#050707"/><stop offset="1" stop-color="#000"/>
+    </radialGradient>
+    <linearGradient id="spec" x1="0" y1=".95" x2=".8" y2=".04">
+      <stop stop-color="#edfaff" stop-opacity="0"/><stop offset=".78" stop-color="#fff" stop-opacity=".17"/><stop offset="1" stop-color="#fff" stop-opacity=".75"/>
+    </linearGradient>
+    <linearGradient id="vent" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#08090a"/><stop offset=".68" stop-color="#171919"/><stop offset="1" stop-color="#313334"/>
+    </linearGradient>
+    <path id="case" d="M210 6C315 6 362 30 387 123C402 183 397 252 367 296C343 331 284 342 210 343C136 342 77 331 53 296C23 252 18 183 33 123C58 30 105 6 210 6Z"/>
+    <path id="visor" d="M210 63C325 63 364 85 371 167C376 248 347 278 296 286Q210 297 124 286C73 278 44 248 49 167C56 85 95 63 210 63Z"/>
+    <g id="receiver">
+      <path d="M32 123C58 144 59 222 33 247C1 238 -4 151 32 123Z" fill="url(#metal)" stroke="#080909" stroke-width="2"/>
+      <path d="M30 126C51 140 56 211 34 243" fill="none" stroke="#e0dbd1" stroke-width="1.4" opacity=".65"/>
+      <ellipse cx="20" cy="185" rx="13" ry="43" fill="url(#metal)" stroke="#e1ded9" stroke-width="1"/>
+      <ellipse cx="21" cy="185" rx="10.5" ry="38" fill="#0c1114"/>
+      <path d="M13 181Q16 153 21 151L25 153L15 188Z" fill="#ddd" opacity=".18"/>
+    </g>
+  </defs>
+  <use xlink:href="#case" fill="url(#porcelain)"/>
+  <use xlink:href="#case" fill="url(#rim)"/>
+  <use xlink:href="#case" fill="url(#edge)" stroke="#fff" stroke-width="1.2" stroke-opacity=".65"/>
+  <path d="M88 43 Q128 2 254 11 Q144 9 88 43" fill="#fff" opacity=".85"/>
+  <path d="M277 10C300 16 288 43 325 51S363 76 365 91" fill="none" stroke="#fff" stroke-width="4"/>
+  <path d="M277 10C300 16 288 43 325 51S363 76 365 91" fill="none" stroke="#403d3a" stroke-width="2"/>
+  <use xlink:href="#receiver"/>
+  <use xlink:href="#receiver" transform="translate(420 0) scale(-1 1)"/>
+  <path d="M97 321Q112 303 135 303L285 303Q308 303 323 321C296 334 251 341 210 342C169 341 124 334 97 321" fill="url(#vent)" stroke="#161817" stroke-width="2"/>
+  <path d="M98 320Q112 301 135 301L285 301Q308 301 322 320" fill="none" stroke="#f8f1e7" stroke-width="1.4" opacity=".87"/>
+  <use xlink:href="#visor" fill="#595a57" stroke="url(#gasket)" stroke-width="9"/>
+  <use xlink:href="#visor" fill="url(#glass)" stroke="#090a0a" stroke-width="4"/>
+  <path d="M210 73C319 73 355 94 361 168C366 236 341 268 293 276Q210 287 127 276C79 268 54 236 59 168C65 94 101 73 210 73Z" stroke="#303837" stroke-opacity=".56" stroke-width="1.8" fill="none"/>
+  <path d="M67 146Q72 108 112 92L116 106Q89 131 80 155Z" fill="url(#spec)"/>
+  <path d="M72 136Q77 107 110 96L88 111Z" fill="#ebffff" opacity=".69"/>
+  <path d="M127 91Q244 54 319 91Q202 72 127 91" fill="#fff" opacity=".1"/>
+  <path d="M181 82Q263 73 325 96L325 112Q249 90 182 102Z" fill="#d1def6" opacity=".075"/>
+  <path d="M279 76C313 81 329 92 340 107L288 154Z" fill="url(#spec)" opacity=".63"/>
+  <path d="M319 90Q340 101 347 123L337 112Z" fill="#fffffa" opacity=".61"/>
+  <path d="M342 127L350 134Q363 168 352 207L347 177Z" fill="#fff" opacity=".09"/>
+  <path d="M67 210L91 204L101 259Q77 251 67 210M332 254L341 204L354 194Q349 241 332 254" fill="#6dafa2" opacity=".14"/>
+  <path d="M106 267Q210 285 314 267Q214 291 106 267" fill="#5b8e87" opacity=".22"/>
+  <path d="M65 112Q93 54 227 58" fill="none" stroke="white" stroke-opacity=".7" stroke-width="1.6"/>
+</svg>

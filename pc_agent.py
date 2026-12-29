@@ -47,6 +47,10 @@ from pathlib import Path
 
 import yaml
 
+import deck_features
+import deck_setup
+import signalrgb_sync
+
 HERE = Path(__file__).resolve().parent
 IS_WIN = sys.platform == "win32"
 IS_MAC = sys.platform == "darwin"
@@ -91,6 +95,35 @@ THEMES = {
     "Synthwave":  {"bg": "#1A0B2E", "tile": "#2C1250", "border": "#4C1D80", "chip": "#3B1866", "text": "#FFE9F8", "muted": "#C68ADB", "accent": "#FF9E3D"},
     "Gamer":      {"bg": "#07070C", "tile": "#13131D", "border": "#2A2A40", "chip": "#1E1E2E", "text": "#F8FAFC", "muted": "#8E8EA8", "accent": "#FF2E4C"},
 }
+# Screen geometry is independent of a shortcut mode and the user's original Desk grid.
+# The first theme in each group is the default when selecting that screen.
+DESIGNS = {
+    "desk":  {"name": "Desk", "cols": 0, "theme": "OLED Black"},
+    "orbit": {"name": "Orbit", "cols": 6, "theme": "Orbit"},
+    "relay": {"name": "Relay", "cols": 4, "theme": "Relay"},
+    "pulse": {"name": "Pulse", "cols": 4, "theme": "Pulse Mint"},
+}
+# bg, surface, outline, text, secondary, accent, sidebar, icon, ribbon, second ribbon, on-accent
+PRESETS = {
+    "Orbit":          "060C1C 14233C 354665 F5F8FF B6C5E1 A9D8FF 101931 D6E7FF FFD844 FFAC2A 0C203D",
+    "Relay":          "DADEDA F8F9F6 C2C6C3 191C1E 515656 FF572B 232625 191C1E FF592D FFAE76 151616",
+    "Pulse Mint":     "050808 151A1A 232C29 EEF8F5 9AA9A6 75F3CE 0C1B19 DEEBE8 46FFE3 B6FF95 092118",
+    "Pulse Amethyst": "0C0B1D 211E3D 3D355D F6F4FF B7B3D6 C9AEFF 1B1537 D8CCFF CFA0FF 69EAFF 1D103B",
+    "Pulse Glacier":  "DBE9FB F8FBFF C9D9EE 102442 485F7C 174BC1 EDF5FF 23499A 206FFF 0AA2D5 FFFFFF",
+    "Pulse Ember":    "100E0E 282321 443630 FFF2E4 C6B4A8 FF9555 1C1716 F3D7BB FF7D32 FFCF74 2E1308",
+    "Pulse Sakura":   "F7E2E2 FFFAF7 E9CED2 422138 775268 A12659 FFF1EC 992C58 EC4074 FF8646 FFFFFF",
+    "Pulse Volt":     "0A0C0C 1C1F1D 373C34 F6F9EE B0B9AF CEFC4E 121612 EDFAE6 DCFF4F 88E331 151B0D",
+    "Pulse Carbon":   "000000 111111 333333 F9F9F9 A5A6A8 E1E3E5 090909 E1E1E3 FFFFFF 878A90 0D0D0D",
+}
+for _name, _colors in PRESETS.items():
+    _parts = "bg tile border text muted accent side key hz hz2 on".split()
+    _p = dict(zip(_parts, ("#" + c for c in _colors.split()), strict=True))
+    THEMES[_name] = dict(_p, chip=_p["tile"], tb=_p["border"])
+
+LIVE_THEME = "SignalRGB"                         # follows SignalRGB's colours (signalrgb_sync.py); until they arrive: teal
+THEMES[LIVE_THEME] = signalrgb_sync.palette(0.45)
+_live = {"rev": 0}
+
 for _t in THEMES.values():                      # dark themes: white text, grey secondary text
     _t.setdefault("text", "#F8FAFC")
     _t.setdefault("muted", "#9AA3B2")
@@ -259,6 +292,13 @@ def _pretty_app(exe: str, path: str) -> str:
     return APP_NAMES.get(exe) or (exe[:-4] if exe.endswith(".exe") else exe).capitalize()
 
 
+def _bump():
+    """There is something new for the panel: its next poll gets it."""
+    global _np_ver
+    with _np_lock:
+        _np_ver += 1
+
+
 _upd = {"ask": False}
 
 
@@ -311,6 +351,8 @@ def _mode_thread():
 
 
 def load_layout() -> dict:
+    if deck_features.PUBLIC and not LAYOUT_FILE.exists():
+        shutil.copyfile(HERE / "pc_layout.default.json", LAYOUT_FILE)
     if IS_MAC and not LAYOUT_FILE.exists():
         LAYOUT_FILE.write_text(json.dumps({"version": 1, "tiles": mac.default_tiles()}, indent=1, ensure_ascii=False),
                                encoding="utf-8")
@@ -323,11 +365,22 @@ def load_layout() -> dict:
         return {"version": 1, "tiles": []}
 
 
+def screen_design(d):
+    name = d.get("design")
+    return name if isinstance(name, str) and name in DESIGNS else "desk"
+
+
 def save_layout(tiles: list, theme: str | None = None, music: list | None = None,
                 grid: dict | None = None, icon: str | None = None, mode: int = 0, apps: list | None = None,
-                colors: dict | None = None) -> dict:
+                colors: dict | None = None, design: str | None = None) -> dict:
     with _layout_lock:
         d = load_layout()
+        if design is None:
+            design = screen_design(d)
+        if not isinstance(design, str) or design not in DESIGNS:
+            raise ValueError("Unknown screen layout")
+        if not isinstance(tiles, list):
+            raise ValueError("Expected a list of tiles")
         g = grid if isinstance(grid, dict) else d.get("grid", {"cols": 6, "rows": 3})
         cols, rows = int(g.get("cols", 6)), int(g.get("rows", 3))
         if (cols, rows) not in GRIDS:
@@ -372,7 +425,7 @@ def save_layout(tiles: list, theme: str | None = None, music: list | None = None
         modes[mode]["tiles"] = clean
         if isinstance(apps, list):
             modes[mode]["apps"] = [str(a).strip().lower() for a in apps if str(a).strip()][:30]
-        d = {"version": int(d.get("version", 1)) + 1, "theme": theme,
+        d = {**d, "version": int(d.get("version", 1)) + 1, "theme": theme, "design": design,
              "colors": clean_colors(d.get("colors") if colors is None else colors),
              "grid": {"cols": cols, "rows": rows}, "icon": icon,
              "tiles": modes[0]["tiles"], "music": clean_music,
@@ -449,6 +502,7 @@ def panel_layout() -> dict:
     pl = [item(p, "Mix" if "list=RD" in p.get("url", "") else "Playlist") for p in d.get("music", [])[:MAX_PLAYLISTS]]
     sb = [item({"name": x["name"], "icon": x["icon"], "color": x["color"]}, "") for x in list_sounds()]
     return {"sb": sb, "v": layout_v(d), "th": theme_colors(d), "t": out, "pl": pl,
+            "design": screen_design(d), "palette": d.get("theme", "Midnight"),
             "gr": {"c": int(g.get("cols", 6)), "r": int(g.get("rows", 3)), "i": ICON_SIZES.index(d.get("icon", "m"))}}
 
 
@@ -466,7 +520,7 @@ _Loose.add_multi_constructor("!", lambda loader, suffix, node: None)
 def load_tiles():
     f = HERE / "deck.yaml"
     if not f.exists():                  # an extra PC/Mac doesn't need deck.yaml: its buttons live in pc_layout.json
-        _cache.update(mtime=None, tiles={}, names={}, cfg=_cache.get("cfg") or {})
+        _cache.update(mtime=None, tiles={}, names={}, cfg=deck_features.config() if deck_features.PUBLIC else _cache.get("cfg") or {})
         _cache.setdefault("cfg", {})
         return _cache
     m = f.stat().st_mtime
@@ -486,6 +540,8 @@ def load_tiles():
 
 def load_token() -> str:
     f = HERE / "secrets.yaml"
+    if deck_features.PUBLIC and not f.exists():               # first start: this PC's own key; Setup puts it on the panel
+        f.write_text(f"pc_token: {deck_setup.make_key()}\n", encoding="utf-8")
     tok = (yaml.safe_load(f.read_text(encoding="utf-8")) or {}).get("pc_token", "") if f.exists() else ""
     if len(tok) < 16:
         sys.exit("secrets.yaml needs pc_token (16+ chars). Generate one with:\n"
@@ -938,7 +994,9 @@ def _layout_has_stats() -> bool:
     except OSError:
         return False
     if _has_stats["mtime"] != m:
-        _has_stats.update(mtime=m, yes=any((x.get("widget") or {}).get("type") == "stats" for m in layout_modes(load_layout()) for x in m["tiles"]))
+        layout = load_layout()
+        _has_stats.update(mtime=m, yes=screen_design(layout) == "pulse" or any(
+            (x.get("widget") or {}).get("type") == "stats" for mode in layout_modes(layout) for x in mode["tiles"]))
     return _has_stats["yes"]
 
 
@@ -1065,7 +1123,8 @@ _say_lock = threading.Lock()
 _say = {"k": 0, "t": 0, "seen": threading.Event()}
 _perf = {"t": 0.0, "f": 0}
 _panel_ha = {"ok": True, "since": 0.0, "seen": 0.0}      # what the panel says about its Home Assistant connection
-HEB = re.compile(r"[\u0590-\u05FF](?:[\u0590-\u05FF\s\"'\u05F3\u05F4-]*[\u0590-\u05FF])?")
+# numbers and punctuation inside a Hebrew sentence belong to it: one voice, one request
+HEB = re.compile(r"[\u0590-\u05FF](?:[\u0590-\u05FF\s\"'\u05F3\u05F4\d.,:;?!%\u00B0-]*[\u0590-\u05FF\d%\u00B0])?[?!]?")
 
 
 def voice_cfg(**kw) -> dict:
@@ -1089,6 +1148,13 @@ def _outputs() -> list:
     import sounddevice as sd
     apis = [i for i, a in enumerate(sd.query_hostapis()) if not IS_WIN or "WASAPI" in a["name"]]
     return [(i, d["name"]) for i, d in enumerate(sd.query_devices()) if d["max_output_channels"] > 0 and d["hostapi"] in apis]
+
+
+def list_mics() -> list:
+    try:
+        return json.loads(_self_run("--mics", timeout=20).stdout.strip().splitlines()[-1])
+    except (IndexError, ValueError, OSError, subprocess.SubprocessError):
+        return []
 
 
 def list_outputs() -> list:
@@ -1253,8 +1319,102 @@ def _agent_log(msg: str):
         pass
 
 
-def say(text: str) -> str:
-    """Speak on the chosen output; "" when it worked, else why not. The panel's mouth moves along."""
+_spoken: dict = {}                                   # answers said lately: (voice, text) -> wav bytes
+
+
+def _voice_mp3s(parts: list, who: str) -> list:
+    """All parts at once. The online service takes 1 second, or sometimes 10: when one is not there after 2.5 s, ask once more
+    next to it and use the first that comes. Nothing within 6 s = TimeoutError."""
+    import asyncio
+    import edge_tts
+
+    async def ask(heb, text, after):
+        await asyncio.sleep(after)
+        out = b"".join([c["data"] async for c in edge_tts.Communicate(text, NATURAL[who][2 if heb else 1]).stream() if c["type"] == "audio"])
+        if not out:
+            raise RuntimeError("no sound")
+        return out
+
+    async def first(heb, text):
+        tasks = [asyncio.ensure_future(ask(heb, text, k)) for k in (0, 2.5)]
+        try:
+            for f in asyncio.as_completed(tasks):
+                try:
+                    return await f
+                except Exception as e:  # noqa: BLE001 - another one may still come
+                    err = e
+            raise err
+        finally:
+            for x in tasks:
+                x.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def every():
+        return await asyncio.wait_for(asyncio.gather(*(first(h, s) for h, s in parts)), 6)
+    return asyncio.run(every())
+
+
+_ha_tts = {"id": None}                               # Home Assistant's Google Translate voice; "" = it has none
+
+
+def _voice_home(text: str) -> bytes:
+    """Hebrew by Home Assistant's Google Translate voice: always there in half a second, where the natural Hebrew voice needs
+    1 to 15 for a sentence it hasn't said before. b"" = not available."""
+    import urllib.request
+    try:
+        cfg = home_cfg()
+        base = re.sub("^ws", "http", cfg["url"]).removesuffix("/api/websocket")
+
+        def call(path, body=None):
+            req = urllib.request.Request(base + path, data=json.dumps(body).encode() if body else None,
+                                         headers={"Authorization": "Bearer " + cfg["token"], "Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=4) as x:
+                return x.read()
+        if _ha_tts["id"] is None:
+            _ha_tts["id"] = next((x["entity_id"] for x in json.loads(call("/api/states")) if x["entity_id"].startswith("tts.google_translate")), "")
+        if not _ha_tts["id"]:
+            return b""
+        path = json.loads(call("/api/tts_get_url", {"engine_id": _ha_tts["id"], "message": text, "language": "iw"}))["path"]
+        return call(path) if path.startswith("/api/tts_proxy/") else b""
+    except (HomeError, OSError, ValueError, KeyError) as e:
+        _agent_log(f"voice: Home Assistant: {type(e).__name__}")
+        return b""
+
+
+def _speech_now(text: str, wav: str) -> float:
+    """For a conversation: a natural voice without starting another process (it is only a download), and without the silence
+    at the end. Answers that come back often are kept. Too slow today = RuntimeError; the panel shows the answer anyway."""
+    import wave
+    who = voice_cfg()["who"]
+    if who not in NATURAL:
+        return _speech_in_child(text, wav)
+    key = (who, text)
+    if key not in _spoken:
+        import miniaudio
+        import numpy as np
+        try:
+            mp3 = _voice_home(text) if HEB.search(text) else b""
+            mp3s = [mp3] if mp3 else _voice_mp3s(_speech_parts(text), who)
+        except ImportError:
+            raise
+        except Exception as e:  # noqa: BLE001 - offline, slow, service changed
+            raise RuntimeError(f"the online voice didn't answer in time ({type(e).__name__})") from None
+        data = b""
+        for m in mp3s:
+            x = np.frombuffer(miniaudio.decode(m, output_format=miniaudio.SampleFormat.SIGNED16, nchannels=1, sample_rate=22050).samples.tobytes(), dtype="<i2")
+            loud = np.flatnonzero(np.abs(x.astype(np.int32)) > 200)
+            data += x[:loud[-1] + 3300].tobytes() if len(loud) else b""          # + 0.15 s
+        while len(_spoken) >= 40:
+            _spoken.pop(next(iter(_spoken)))
+        _spoken[key] = data
+    with wave.open(wav, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(22050)
+        w.writeframes(_spoken[key])
+    return len(_spoken[key]) / 2 / 22050
+
+
+def say(text: str, quick: bool = False) -> str:
+    """Speak on the chosen output; "" when it worked, else why not. The panel's mouth moves along. quick = in a conversation."""
     global _np_ver
     import tempfile
     v = voice_cfg()
@@ -1263,16 +1423,16 @@ def say(text: str) -> str:
     if _talk["s"] in (TK_OPEN, TK_LISTEN, TK_SEND):
         return "listening to you right now"
     with _say_lock:
-        if v["out"] not in list_outputs():
+        if not quick and v["out"] not in list_outputs():    # quick: playing it finds out too
             return f"{v['out']} isn't connected"
         wav = str(Path(tempfile.gettempdir()) / "smartdeck_buddy.wav")
         try:
-            secs = _speech_in_child(text, wav)
+            secs = _speech_now(text, wav) if quick else _speech_in_child(text, wav)
             with _np_lock:
                 _say["seen"].clear()
                 _say.update(k=_say["k"] % 9999 + 1, t=int(secs * 1000))
                 _np_ver += 1
-            _say["seen"].wait(5)                          # start together with the panel (it asks every 4 s)
+            _say["seen"].wait(1.2 if quick else 5)        # start together with the panel (it asks every 4 s, in a conversation every second)
             r = _self_run("--play-on", v["out"], "--wav", wav, "--gain", str(v["vol"] / 100), timeout=secs + 30)
             if r.returncode:
                 return f"{v['out']} isn't connected" if r.returncode == 3 else (r.stderr.strip().splitlines() or ["playing failed"])[-1][:200]
@@ -1492,6 +1652,16 @@ def _talk_run():
 # its WebSocket API (assist_pipeline/run). Home Assistant turns it into text, does it and answers; the buddy shows and says it.
 HOME_MAX = 30                                        # seconds of listening; Home Assistant normally notices the end itself
 HOME_WAIT = 60                                       # seconds for the answer
+HOME_PATIENCE = 8                                    # seconds to start answering a question of his; then he leaves it
+# he asks, in the assistant's language: at the start, after doing something, when he didn't understand / hear, and when he gives up
+HOME_ASK = {"he": {"first": "מה לעשות? אני מקשיב.", "more": "עוד משהו?", "again": "שמעתי: {}. לא הבנתי. אפשר להגיד שוב?",
+                   "hear": "לא שמעתי. אפשר להגיד שוב?", "stop": "שמעתי: {}. לא הצלחתי להבין."},
+            "en": {"first": "What should I do? I'm listening.", "more": "Anything else?", "again": "I heard: {}. I didn't get that. Can you say it again?",
+                   "hear": "I didn't hear you. Can you say it again?", "stop": "I heard: {}. I couldn't work that out."}}
+# "no, that's all"; also what Whisper makes up when nobody speaks
+HOME_BYE = {"לא", "לא תודה", "לא תודה רבה", "תודה", "תודה רבה", "זהו", "זה הכל", "די", "מספיק", "סיימתי", "סיימנו", "ביי", "להתראות",
+            "no", "no thanks", "no thank you", "thanks", "thank you", "stop", "nothing", "thats all", "bye"}
+_home_lang = {"l": "en"}                             # of the assistant used last
 
 
 class HomeError(Exception):
@@ -1504,6 +1674,12 @@ class HomeError(Exception):
 def home_cfg() -> dict:
     """secrets.yaml: ha_url + ha_token. deck.yaml, optional: assist: {mic: part of its name, pipeline: name of the assistant}."""
     f = HERE / "secrets.yaml"
+    if deck_features.PUBLIC:
+        s = deck_features.get()
+        if not deck_features.talk_on():
+            raise HomeError("Voice commands are off. Turn them on in the SmartDeck Editor.")
+        return {"url": re.sub("^http", "ws", s["ha"]["url"]) + "/api/websocket", "token": s["ha"]["token"],
+                "mic": s["voice"]["mic"], "pipeline": s["voice"]["pipeline"]}
     try:
         sec = (yaml.safe_load(f.read_text(encoding="utf-8")) or {}) if f.exists() else {}
     except yaml.YAMLError:
@@ -1518,11 +1694,18 @@ def home_cfg() -> dict:
             "mic": str(a.get("mic") or ""), "pipeline": str(a.get("pipeline") or "")}
 
 
-def record_mic(name: str = "") -> int:
+def record_mic(name: str = "", wait: bool = False) -> int:
     """Child process: writes "MIC <rate>" and then the microphone (16 bit, mono) to stdout until it is stopped."""
     import numpy as np
     import sounddevice as sd
     out = sys.stdout.buffer
+    if wait:                                                  # a spare: everything is loaded, the microphone stays off until it is needed
+        out.write(b"READY\n")
+        out.flush()
+        if not sys.stdin.buffer.readline():
+            return 0                                          # the agent is gone
+        sd._terminate()                                       # look again: headsets come and go
+        sd._initialize()
     apis = [(i, a) for i, a in enumerate(sd.query_hostapis()) if not IS_WIN or "WASAPI" in a["name"]]
     ins = [(i, d["name"]) for i, d in enumerate(sd.query_devices()) if d["max_input_channels"] > 0 and d["hostapi"] in [k for k, _ in apis]]
     dev = next((i for i, n in ins if name.lower() in n.lower()), None) if name else \
@@ -1545,9 +1728,35 @@ def record_mic(name: str = "") -> int:
 
 class _Mic:
     """The microphone in a child process, like the speakers: a crash in an audio driver can't take the agent down."""
+    _spare: list = []                                         # [(name, process)]: started ahead, so he hears your first word
+    _spare_lock = threading.Lock()
+
+    @staticmethod
+    def _start(name: str):
+        return subprocess.Popen([sys.executable, str(Path(__file__).resolve()), f"--mic={name}", "--mic-wait"], stdin=subprocess.PIPE,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=0x08000000 if IS_WIN else 0)
+
+    @classmethod
+    def prepare(cls, name: str):
+        """Have a process ready for the next time. It does not open the microphone."""
+        with cls._spare_lock:
+            if cls._spare and cls._spare[0][0] == name and cls._spare[0][1].poll() is None:
+                return
+            for _, p in cls._spare:
+                p.kill()
+            cls._spare[:] = [(name, cls._start(name))]
+
     def __init__(self, name: str):
-        self.p = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), f"--mic={name}"], stdin=subprocess.DEVNULL,
-                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=0x08000000 if IS_WIN else 0)
+        with self._spare_lock:
+            old, self._spare[:] = list(self._spare), []
+        self.p = next((p for n, p in old if n == name and p.poll() is None), None)
+        for _, p in old:
+            if p is not self.p:
+                p.kill()
+        self.p = self.p or self._start(name)
+        with contextlib.suppress(OSError):
+            self.p.stdin.write(b"\n")
+            self.p.stdin.flush()
         guard = threading.Timer(15, self.p.kill)                # a driver that never answers
         guard.start()
         line = b"-"
@@ -1567,6 +1776,9 @@ class _Mic:
     def close(self):
         self.p.kill()
         self.p.wait(5)
+        for f in (self.p.stdin, self.p.stdout, self.p.stderr):
+            with contextlib.suppress(OSError):
+                f.close()
 
 
 def _plain(text: str) -> str:
@@ -1612,9 +1824,10 @@ def _show_assistants(found: dict, engines: dict):
               f"{x.get('stt_engine') or 'NOT SET'}, speech language {x.get('stt_language') or '-'}, answers by {x.get('conversation_engine') or '-'}")
 
 
-def home_turn(cfg: dict, conv: str | None, go: threading.Event, state, show: bool = False) -> dict:
+def home_turn(cfg: dict, conv: str | None, go: threading.Event, state, show: bool = False, patience: float = 0) -> dict:
     """One question and its answer. go = stop listening; _talk["want"] says whether to send or to forget it.
-    state("listen") / state("think") tell where it is. Returns {heard, text, ok, conv, more} or {} when cancelled."""
+    state("listen") / state("think") tell where it is. Returns {heard, text, ok, conv, more} or {} when cancelled.
+    patience: hang up when nobody starts talking within so many seconds (0 = wait for Home Assistant)."""
     try:
         from websockets.exceptions import WebSocketException
         from websockets.sync.client import connect
@@ -1623,6 +1836,7 @@ def home_turn(cfg: dict, conv: str | None, go: threading.Event, state, show: boo
     mic = ws = None
     net = contextlib.ExitStack()                              # newer websockets wants connect() used as a context manager
     stop = threading.Event()                                  # no more microphone
+    timer = None
 
     def ask(n: int, **msg) -> dict:
         ws.send(json.dumps({"id": n, **msg}))
@@ -1670,6 +1884,7 @@ def home_turn(cfg: dict, conv: str | None, go: threading.Event, state, show: boo
             _show_assistants(found, ask(2, type="stt/engine/list"))
         x = _pick_assistant(found, cfg["pipeline"])
         run["pipeline"] = x["id"]
+        _home_lang["l"] = "he" if str(x.get("stt_language") or x.get("language") or "").lower()[:2] in ("he", "iw") else "en"
         if show:
             print("Using:", x.get("name"), flush=True)
         if conv:
@@ -1688,7 +1903,19 @@ def home_turn(cfg: dict, conv: str | None, go: threading.Event, state, show: boo
             if ev == "run-start":
                 threading.Thread(target=pump, args=((data.get("runner_data") or {})["stt_binary_handler_id"],), daemon=True).start()
                 state("listen")
+                if patience:
+                    def leave():
+                        _talk["want"] = _talk["want"] or "cancel"
+                        go.set()
+                    timer = threading.Timer(patience, leave)
+                    timer.daemon = True
+                    timer.start()
+            elif ev == "stt-vad-start":
+                if timer:
+                    timer.cancel()
             elif ev in ("stt-vad-end", "stt-end"):
+                if timer:
+                    timer.cancel()
                 stop.set()
                 if ev == "stt-end":
                     out["heard"] = _plain(str((data.get("stt_output") or {}).get("text") or ""))
@@ -1712,8 +1939,12 @@ def home_turn(cfg: dict, conv: str | None, go: threading.Event, state, show: boo
         raise HomeError("I lost Home Assistant in the middle. Try again.") from None
     finally:
         stop.set()
+        if timer:
+            timer.cancel()
         if mic:
             mic.close()
+            if not show:
+                _Mic.prepare(cfg["mic"])
         with contextlib.suppress(WebSocketException, OSError):
             net.close()
 
@@ -1727,41 +1958,71 @@ def _home_problem(code: str, message: str) -> str:
     return _short(_plain(message) or "Home Assistant couldn't do that.", 160)
 
 
+def _home_bye(heard: str) -> bool:
+    x = re.sub(r"[^\w ]", "", heard).strip().lower()
+    return x in HOME_BYE or bool(re.fullmatch(r"תודה( רבה)?( לך| לכם)?( אדוני)?( היושבראש| היושב ראש)?", x))    # the last ones: made up from silence
+
+
+def _warm_voice():
+    """While you talk: load what the voice needs, so the first answer isn't later than the others."""
+    with contextlib.suppress(Exception):
+        import edge_tts, miniaudio, numpy  # noqa: E401,F401
+        if _home_lang["l"] == "he":
+            _voice_home(HOME_ASK["he"]["more"])
+
+
 def _home_run():
-    question, conv, again = "", None, False
+    """A conversation: he asks, does it, asks for more. It ends when you say no, say nothing, tap Cancel, or he misses twice in a row."""
+    question, conv, again, missed = "", None, False, 0
 
     def state(what: str, heard: str = ""):
-        _talk_set(TK_LISTEN, question) if what == "listen" else _talk_set(TK_SEND, "", _short(heard, 60))
+        _talk_set(TK_LISTEN, question or HOME_ASK[_home_lang["l"]]["first"]) if what == "listen" else _talk_set(TK_SEND, "", _short(heard, 60))
 
     try:
         cfg = home_cfg()
+        threading.Thread(target=_warm_voice, daemon=True).start()
         if not cfg["mic"] and _mic_muted():
             return _talk_set(TK_FAIL, "Your mic is muted. Unmute it and try again.")
-        for _ in range(8):                                    # a question back = listen again, without another tap
+        for _ in range(12):
             try:
-                r = home_turn(cfg, conv, _talk["go"], state)
+                r = home_turn(cfg, conv, _talk["go"], state, patience=HOME_PATIENCE if again else 0)
             except HomeError as e:
-                if e.quiet and again:                         # no answer to his question: leave it
+                if not e.quiet:
+                    raise
+                if again:                                     # no answer to his question: leave it
                     return _talk_set(TK_IDLE)
-                raise
+                r = {"heard": "", "text": "", "ok": False, "conv": conv, "more": False}
             if not r:
                 return _talk_set(*((TK_FAIL, "I stopped listening after 30 seconds. Nothing was done.")
                                    if _talk["want"] == "timeout" else (TK_IDLE,)))
-            text = r["text"] or ("Done." if r["ok"] else "Home Assistant couldn't do that.")
-            question, conv, again = _short(text, 220), r["conv"], True
-            _agent_log(f"home: answered ({'ok' if r['ok'] else 'could not do it'})")
-            _talk_set(TK_DONE if r["ok"] else TK_FAIL, question, _short(r["heard"], 60), keep=120)
+            ask, heard, bye = HOME_ASK[_home_lang["l"]], r["heard"], _home_bye(r["heard"])         # an AI model answers "thanks" too
+            _agent_log(f"home: answered ({'ok' if r['ok'] else 'nothing to do' if bye else 'could not do it'})")
+            if bye and again:                                 # "no, thanks"
+                return _talk_set(TK_IDLE)
+            conv, again, more = r["conv"], True, True
+            if r["ok"] and not bye:
+                missed, text = 0, r["text"] or "Done."
+                question = _short(text, 220) if r["more"] else ask["more"]       # Home Assistant's own question comes first
+                text = text if r["more"] else f"{text.rstrip('. ')}{'' if text.rstrip()[-1:] in ('?', '!') else '.'} {ask['more']}"
+            else:
+                missed += 1
+                more = missed < 2
+                if not heard or bye:
+                    text = question = ask["hear"]
+                else:                                         # say what he heard, so you know what went wrong
+                    text = question = ask["again" if more else "stop"].format(_short(heard, 80).rstrip(". "))
+            _talk_set(TK_DONE if r["ok"] and not bye else TK_FAIL, _short(text, 220), _short(heard, 60), keep=120)
             v = voice_cfg()
-            err = say(text) if v["out"] and not v["mute"] else "silent"
-            if not r["more"]:
+            err = say(text, quick=True) if v["out"] and not v["mute"] else "silent"
+            if not more:
                 with _np_lock:
-                    _talk["until"] = time.time() + (4 if not err else 6 + len(question) / 15)
+                    _talk["until"] = time.time() + (4 if not err else 6 + len(text) / 15)
                 return None
             if err:
-                time.sleep(2.5)                               # time to read the question
+                time.sleep(2.5)                               # time to read it
             _talk["want"] = ""
             _talk["go"].clear()
-            _talk_set(TK_OPEN, question)
+            _talk_set(TK_OPEN)
         _talk_set(TK_IDLE)
     except HomeError as e:
         _talk_set(TK_FAIL, str(e))
@@ -1775,7 +2036,8 @@ def talk(cmd: str, who: str = "claude") -> dict:
     with _talk_lock:
         busy = _talk["s"] in (TK_OPEN, TK_LISTEN, TK_SEND) or (_talk["who"] == "home" and _home_thread and _home_thread[0].is_alive())
         if cmd == "start" and not busy:
-            why = "Talking to Claude works on Windows only for now." if not IS_WIN and who == "claude" else \
+            why = "Voice commands are off. Turn them on in the SmartDeck Editor." if deck_features.PUBLIC and not deck_features.talk_on() else \
+                  "Talking to Claude works on Windows only for now." if not IS_WIN and who == "claude" else \
                   "Your PC is locked." if pc_locked() else \
                   f"Your mic is in use by {_air.get('app') or 'a call'}." if _air.get("on") else \
                   "One second, I'm still talking." if _say_lock.locked() else ""
@@ -1803,6 +2065,8 @@ def voice_state() -> int:
 def _say_later(kind: str, text: str, locked: bool, ivt):
     now = time.time()
     v = voice_cfg()
+    if deck_features.PUBLIC and not deck_features.get()["hezi"]["on"]:
+        return
     if may_speak(kind, time.localtime(now).tm_hour, {**v, "locked": locked, "on_air": bool(_air.get("on")),
                                                      "interview": bool(ivt) and 0 <= now - ivt < 3600}):
         def run():
@@ -2121,6 +2385,13 @@ class Handler(BaseHTTPRequestHandler):
     def _local(self) -> bool:
         return self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
 
+    def _own_page(self) -> bool:
+        """The editor can start programs, so other websites open in this PC's browser must not be able to use it."""
+        ours = {f"{h}:{self.server.server_port}" for h in ("127.0.0.1", "localhost", "[::1]")}
+        origin = self.headers.get("Origin")
+        return self.headers.get("Host", "").lower() in ours and (origin is None or origin.lower().removeprefix("http://") in ours) \
+            and self.headers.get("Sec-Fetch-Site", "none") in ("none", "same-origin")
+
     def _panel_ok(self) -> bool:
         return hmac.compare_digest(self.headers.get("X-Deck-Token", ""), self.token)
 
@@ -2147,7 +2418,14 @@ class Handler(BaseHTTPRequestHandler):
                 global _panel_ip
                 _panel_ip = self.client_address[0].removeprefix("::ffff:")
             q = dict(x.split("=", 1) for x in query.split("&") if "=" in x)
+            pub = q.get("pub") == "1"                           # the public firmware also wants the features and home tiles
+            if pub and not self._local():
+                _panel_ha["pub"] = time.time()
             if "h" in q:                                        # the panel's own Home Assistant connection
+                if not self._local():
+                    _panel_ha["layouts"] = q.get("ui") == "1"
+                    _panel_ha["screen"] = q.get("screen", "")
+                    _panel_ha["version"] = q.get("v", "")
                 ha = q["h"] == "1"
                 _panel_ha.update(seen=time.time(), **({} if ha == _panel_ha["ok"] else {"ok": ha, "since": time.time()}))
             if re.fullmatch(r"\d+-\d+-\d+", q.get("f", "")):       # how smooth the buddy runs, once in 10 minutes and on change
@@ -2184,6 +2462,8 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if not v_ok:
                 out.update(panel_layout())                      # tiles/theme/playlists only when they changed
+            if pub:
+                out.update(deck_features.panel(full=not v_ok))
             self._reply(200, out)
             if _say["t"]:
                 _say["seen"].set()
@@ -2191,16 +2471,36 @@ class Handler(BaseHTTPRequestHandler):
                 _upd["ask"] = False                             # delivered
             return
         # ---- editor (this PC only)
-        if not self._local():
+        if not self._local() or not self._own_page():
             return self._reply(403, {"ok": False, "error": "the editor only works on this PC"})
+        if path in ("/setup", "/features"):
+            return self._reply(200, (HERE / "deck_features.html").read_bytes(), "text/html; charset=utf-8")
+        if path == "/api/features":
+            seen = time.time() - _panel_ha.get("pub", 0)
+            return self._reply(200, {**deck_features.for_page(), "panel": seen < 15, "firmware": deck_setup.info()})
+        if path == "/api/mics":
+            return self._reply(200, list_mics())
+        if path == "/api/setup":
+            return self._reply(200, {"ports": deck_setup.ports(), **deck_setup.status()})
         if path in ("/", "/edit"):
             return self._reply(200, EDITOR_HTML.encode(), "text/html; charset=utf-8")
+        if path == "/designs":
+            preview = HERE / "preview" / "redesign" / "SmartDeck.html"
+            if preview.is_file():
+                return self._reply(200, preview.read_bytes(), "text/html; charset=utf-8")
+            return self._reply(404, {"error": "Local preview unavailable"})
         if path == "/api/layout":
             d = load_layout()
             q = dict(x.split("=", 1) for x in query.split("&") if "=" in x)
             mi = max(0, min(len(DEFAULT_MODES) - 1, int(q.get("mode", 0) or 0)))
             modes = layout_modes(d)
+            recent = time.time() - _panel_ha.get("seen", 0) < 30
             return self._reply(200, {**d, "tiles": modes[mi]["tiles"], "mode": mi, "active": _mode["i"],
+                                     "design": screen_design(d), "designs": DESIGNS,
+                                     "preview": (HERE / "preview" / "redesign" / "SmartDeck.html").is_file(),
+                                     "panel_design": _panel_ha.get("screen", "") if recent else "",
+                                     "layout_ready": bool(_panel_ha.get("layouts")) if recent else None,
+                                     "synced": recent and _panel_ha.get("version") == str(layout_v(d)),
                                      "modes": [{k: v for k, v in m.items() if k != "tiles"} for m in modes]})
         if path == "/api/voice":
             v = voice_cfg()
@@ -2341,17 +2641,48 @@ class Handler(BaseHTTPRequestHandler):
             if not entry:
                 return self._reply(404, {"ok": False, "error": "unknown tile - rebuild/reflash after editing deck.yaml?"})
             return self._run(*entry)
+        if path.startswith("/home/"):                           # public firmware: a home tile was tapped or held
+            if not self._panel_ok():
+                return self._reply(401, {"ok": False, "error": "bad token"})
+            m = re.fullmatch(r"/home/(tap|hold)/(\d{1,2})", path)
+            if not m:
+                return self._reply(404, {"ok": False})
+            try:
+                deck_features.press(m[1], int(m[2]))
+            except deck_features.HomeProblem as e:
+                return self._reply(502, {"ok": False, "error": str(e)})
+            return self._reply(200, {"ok": True})
         # ---- editor (this PC only)
-        if not self._local():
+        if not self._local() or not self._own_page():
             return self._reply(403, {"ok": False})
         try:
             data = json.loads(body or b"{}")
         except ValueError:
             return self._reply(400, {"ok": False, "error": "bad JSON"})
+        if not isinstance(data, dict):
+            return self._reply(400, {"ok": False, "error": "bad JSON"})
+        if path.startswith("/api/features") or path == "/api/setup":
+            if not deck_features.PUBLIC:
+                return self._reply(400, {"ok": False, "error": "This panel has its own firmware, so these settings don't apply to it."})
+            try:
+                if path == "/api/features/devices":
+                    return self._reply(200, {"ok": True, "devices": deck_features.devices(data), "assistants": deck_features.assistants(data)})
+                if path == "/api/setup":
+                    deck_setup.start(str(data.get("port")), str(data.get("model")), bool(data.get("fresh")), Handler.token)
+                    return self._reply(200, {"ok": True})
+                was = deck_features.talk_on()
+                deck_features.save(data)
+                load_tiles()
+                if deck_features.talk_on() and (not was or data.get("voice")):
+                    _Mic.prepare(deck_features.get()["voice"]["mic"])
+                return self._reply(200, {"ok": True, **deck_features.for_page()})
+            except (ValueError, deck_features.HomeProblem) as e:
+                return self._reply(400, {"ok": False, "error": str(e)})
         if path == "/api/layout":
             try:
                 d = save_layout(data.get("tiles", []), data.get("theme"), data.get("music"), data.get("grid"), data.get("icon"),
-                                mode=int(data.get("mode", 0) or 0), apps=data.get("apps"), colors=data.get("colors"))
+                                mode=int(data.get("mode", 0) or 0), apps=data.get("apps"), colors=data.get("colors"),
+                                design=data.get("design"))
             except ValueError as e:
                 return self._reply(400, {"ok": False, "error": str(e)})
             print(f"[deck] layout saved (v{d['version']}, {len(d['tiles'])} tiles)", flush=True)
@@ -2417,8 +2748,8 @@ def browse_file() -> str:
         return ""
 
 
-def open_editor():
-    url = f"http://127.0.0.1:{agent_port()}/edit"
+def open_editor(page: str = "edit"):
+    url = f"http://127.0.0.1:{agent_port()}/{page}"
     if IS_MAC:
         return mac.open_editor(url)
     if IS_WIN:
@@ -2432,6 +2763,8 @@ def open_editor():
 
 
 def agent_port() -> int:
+    if os.environ.get("SMARTDECK_PORT", "").isdigit():       # to try a second copy next to the real one
+        return int(os.environ["SMARTDECK_PORT"])
     try:
         return int((load_tiles()["cfg"].get("pc") or {}).get("port", 8765))
     except Exception:  # noqa: BLE001
@@ -2456,11 +2789,13 @@ def install_autostart():
     # Preferred: a Task Scheduler task at logon - starts right away (Windows holds Startup-folder apps back for
     # minutes), restarts the agent if it dies, no battery / 3-day limits. Falls back to the Startup folder.
     user = f'{os.environ.get("USERDOMAIN", "")}\\{os.environ.get("USERNAME", "")}'.lstrip("\\")
+    from xml.sax.saxutils import escape
+    q = lambda x: str(x).replace("'", "''")                  # inside a PowerShell '...'
     xml = f"""<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo><Description>SmartDeck PC agent (desk panel shortcuts)</Description></RegistrationInfo>
-  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{user}</UserId></LogonTrigger></Triggers>
-  <Principals><Principal id="Author"><UserId>{user}</UserId><LogonType>InteractiveToken</LogonType>
+  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{escape(user)}</UserId></LogonTrigger></Triggers>
+  <Principals><Principal id="Author"><UserId>{escape(user)}</UserId><LogonType>InteractiveToken</LogonType>
     <RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
   <Settings>
     <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
@@ -2471,8 +2806,8 @@ def install_autostart():
     <StartWhenAvailable>true</StartWhenAvailable>
     <Enabled>true</Enabled>
   </Settings>
-  <Actions Context="Author"><Exec><Command>{exe}</Command><Arguments>"{Path(__file__).resolve()}"</Arguments>
-    <WorkingDirectory>{HERE}</WorkingDirectory></Exec></Actions>
+  <Actions Context="Author"><Exec><Command>{escape(str(exe))}</Command><Arguments>"{escape(str(Path(__file__).resolve()))}"</Arguments>
+    <WorkingDirectory>{escape(str(HERE))}</WorkingDirectory></Exec></Actions>
 </Task>"""
     xml_file = HERE / ".smartdeck_task.xml"
     xml_file.write_text(xml, encoding="utf-16")
@@ -2495,15 +2830,15 @@ def install_autostart():
     # Start Menu shortcut for the editor (opens like an app window)
     programs = Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs"
     lnk = programs / "SmartDeck Editor.lnk"
-    ps = (f"$s=(New-Object -COM WScript.Shell).CreateShortcut('{lnk}');"
-          f"$s.TargetPath='{exe}';$s.Arguments='\"{Path(__file__).resolve()}\" --editor';"
-          f"$s.WorkingDirectory='{HERE}';$s.Description='Edit the SmartDeck PC shortcuts';$s.Save()")
+    ps = (f"$s=(New-Object -COM WScript.Shell).CreateShortcut('{q(lnk)}');"
+          f"$s.TargetPath='{q(exe)}';$s.Arguments='\"{q(Path(__file__).resolve())}\" --editor';"
+          f"$s.WorkingDirectory='{q(HERE)}';$s.Description='Edit the SmartDeck PC shortcuts';$s.Save()")
     subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=False)
     print(f"Start Menu: 'SmartDeck Editor' ({lnk})")
     print(f"Installed: {launcher}")
     print("It starts at every logon and restarts itself if it stops.")
     import urllib.request
-    port = int((load_tiles().get("cfg", {}).get("pc") or {}).get("port", 8765))
+    port = agent_port()
     for _ in range(20):                                   # really running? don't just say so
         time.sleep(1)
         try:
@@ -2557,8 +2892,17 @@ def sounds_sig() -> int:
     return zlib.crc32(names.encode()) % 997 + 1
 
 
+def _signalrgb_thread():
+    def show(colors: dict):
+        THEMES[LIVE_THEME] = colors
+        _live["rev"] = _live["rev"] % 100000 + 1 if _live["rev"] else int(time.time()) % 50000 + 1    # never the number of an earlier run
+    signalrgb_sync.listen(show, _agent_log)
+
+
 def layout_v(d: dict) -> int:
-    return sounds_sig() * 1000000 + int(d["version"]) * 8 + _mode["i"] + (4 if _mode["pin"] is None else 0)
+    d = {**d, "version": int(d["version"]) + deck_features.rev()}      # other features = new version for the panel
+    live = _live["rev"] if d.get("theme") == LIVE_THEME else 0         # new SignalRGB colours = new version for the panel
+    return sounds_sig() * 1000000 + (int(d["version"]) + live) * 8 + _mode["i"] + (4 if _mode["pin"] is None else 0)
 
 
 def list_sounds() -> list:
@@ -2900,8 +3244,9 @@ def _jm_summary(d: dict) -> dict:
         m["_ts"] = _jm_ts(m.get("received_at"))
     mails.sort(key=lambda m: m["_ts"], reverse=True)
     now = time.time()
-    ivs = sorted((t, m) for m in d.get("emails", []) if m.get("category") == "interview"
-                 for t in [_jm_ts(m.get("interview_at")) if m.get("interview_at") else 0] if t >= now - 7200)
+    ivs = sorted(((t, m) for m in d.get("emails", []) if m.get("category") == "interview"
+                  for t in [_jm_ts(m.get("interview_at")) if m.get("interview_at") else 0] if t >= now - 7200),
+                 key=lambda x: x[0])              # by time only: two mails can share one interview time
     iv, ivx = "", {}
     if ivs:
         t, m = ivs[0]
@@ -3073,9 +3418,12 @@ def main():
     ap.add_argument("--buddy", action="store_true", help="show what the desk buddy would say in the morning, with today's plan")
     ap.add_argument("--say", metavar="TEXT", help="buddy's voice: say this on the output chosen in the editor")
     ap.add_argument("--locked", action="store_true", help="diagnose: does the agent think this computer is locked?")
+    ap.add_argument("--setup", action="store_true", help="open the page that sets up a new panel")
     ap.add_argument("--outputs", action="store_true", help="list the sound outputs (JSON)")
+    ap.add_argument("--mics", action="store_true", help="list the microphones (JSON)")
     ap.add_argument("--home", action="store_true", help="talk to Home Assistant from here: say something, see (and hear) the answer")
     ap.add_argument("--mic", help=argparse.SUPPRESS)
+    ap.add_argument("--mic-wait", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--play-on", metavar="OUTPUT", help=argparse.SUPPRESS)
     ap.add_argument("--make-speech", help=argparse.SUPPRESS)
     ap.add_argument("--wav", help=argparse.SUPPRESS)
@@ -3088,14 +3436,21 @@ def main():
         return install_autostart()
     if a.editor:
         return open_editor()
+    if a.setup:
+        return open_editor("setup")
     if a.locked:
         print("locked" if pc_locked() else "not locked")
         return
     if a.outputs:
         print(json.dumps(list(dict.fromkeys(n for _, n in _outputs())), ensure_ascii=True))
         return
+    if a.mics:
+        import sounddevice as sd
+        apis = [i for i, x in enumerate(sd.query_hostapis()) if not IS_WIN or "WASAPI" in x["name"]]
+        print(json.dumps(list(dict.fromkeys(d["name"] for d in sd.query_devices() if d["max_input_channels"] > 0 and d["hostapi"] in apis))))
+        return
     if a.mic is not None:
-        sys.exit(record_mic(a.mic))
+        sys.exit(record_mic(a.mic, a.mic_wait))
     if a.home:
         load_tiles()
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")      # answers can be in Hebrew
@@ -3172,7 +3527,7 @@ def main():
     Handler.token = load_token()
     Handler.remote_token = load_remote_token()
     pc = c["cfg"].get("pc") or {}
-    port = int(pc.get("port", 8765))
+    port = agent_port()
     if IS_WIN and not a.child and Path(sys.executable).stem.lower() == "pythonw":
         sys.exit(_supervise())
     if a.child:                                           # no window to print to: keep crashes and errors in a file
@@ -3198,6 +3553,12 @@ def main():
         threading.Thread(target=_air_thread, name="on-air", daemon=True).start()
     threading.Thread(target=_discovery_thread, args=(port,), name="discovery", daemon=True).start()
     threading.Thread(target=_jobmail_thread, name="jobmail", daemon=True).start()
+    with contextlib.suppress(HomeError, OSError):         # talking to Home Assistant is set up: be ready for the first tap
+        _Mic.prepare(home_cfg()["mic"])
+    threading.Thread(target=_signalrgb_thread, name="signalrgb", daemon=True).start()
+    if deck_features.PUBLIC:
+        deck_features._changed = _bump
+        threading.Thread(target=deck_features.thread, name="home", daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
 
 

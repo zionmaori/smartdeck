@@ -26,6 +26,8 @@ from pathlib import Path
 
 import yaml
 import shutil
+import deck_designs
+import deck_public
 
 HERE = Path(__file__).resolve().parent
 CACHE = HERE / ".cache"
@@ -761,8 +763,13 @@ def make_wallpaper(path: Path, base=(6, 8, 18), w=1280, h=800):
     print(f"  rendered {path.name} (pre-dithered for the 16-bit panel)")
 
 
+DECK_FILE = None        # deckgen.py build --deck other.yaml
+
+
 def deck_file() -> Path:
     """deck.yaml, or on a fresh clone a copy of deck.example.yaml."""
+    if DECK_FILE:
+        return DECK_FILE
     f = HERE / "deck.yaml"
     if not f.exists():
         shutil.copyfile(HERE / "deck.example.yaml", f)
@@ -770,8 +777,55 @@ def deck_file() -> Path:
     return f
 
 
+def build_ceramic():
+    """Compile the vector housing as a one-byte material index per texel.
+
+    Opaque samples get 191 luminance bands. Silhouette pixels share the
+    remaining 64 slots by material and coverage. Zero means transparent.
+    """
+    import io
+    import resvg_py
+    from PIL import Image
+    source = HERE / "device" / "ceramic.svg"
+    raw = resvg_py.svg_to_bytes(svg_path=str(source), width=420, height=350)
+    image = Image.open(io.BytesIO(raw))
+    if image.mode != "RGBA" or image.size != (420, 350):
+        raise ValueError("Unexpected Ceramic shell dimensions or pixel format")
+    pixels = image.tobytes()
+    totals = [[0] * 5 for _ in range(256)]
+    indices = bytearray()
+    for i in range(0, len(pixels), 4):
+        r, g, b, a = pixels[i:i+4]
+        y = (r + 2*g + b) // 4
+        key = 0 if a == 0 else 1 + y*190//255 if a == 255 else 192 + (y//64)*16 + a//16
+        indices.append(key)
+        p = totals[key]
+        p[0] += r
+        p[1] += g
+        p[2] += b
+        p[3] += a
+        p[4] += 1
+    palette = []
+    for r, g, b, a, count in totals:
+        n = max(1, count)
+        palette.append(f"0x{a//n:02X}{r//n:02X}{g//n:02X}{b//n:02X}u")
+    path = CACHE / "ceramic_shell.h"
+    data = ("#pragma once\n#include <cstdint>\nstatic constexpr uint32_t ceramic_colors[256] = {\n"
+            + ",".join(palette) + "};\nstatic constexpr uint8_t ceramic_shell[420*350] = {\n"
+            + "".join(",".join(map(str, indices[i:i+84])) + ",\n" for i in range(0, len(indices), 84))
+            + "};\n")
+    CACHE.mkdir(exist_ok=True)
+    if not path.exists() or path.read_text(encoding="ascii") != data:
+        path.write_text(data, encoding="ascii")
+
+
 def cmd_build(a):
+    global DECK_FILE
+    DECK_FILE = Path(a.deck).resolve() if getattr(a, "deck", None) else None
     cfg = {**default_settings(), **(yaml.safe_load(deck_file().read_text(encoding="utf-8")) or {})}
+    public = bool(cfg.get("public"))        # firmware for everybody, see deck_public.py
+    if getattr(a, "model", None):
+        cfg["panel_model"] = a.model
     cols, rows = cfg["grid"]["columns"], cfg["grid"]["rows"]
     per_page = cols * rows
     font_family = cfg.get("font", "Heebo")
@@ -790,6 +844,8 @@ def cmd_build(a):
     jobmail_on = pc_dynamic and bool(cfg.get("jobmail"))
     buddy = (cfg.get("idle") or {}).get("buddy", "Hezi") if pc_dynamic else None      # the creature on the idle screen
     buddy = None if str(buddy).lower() in ("none", "off", "false", "no", "") else str(buddy)
+    if buddy:
+        build_ceramic()
     # where his picture is on the glass, which is mounted turned (800 x 1280): screen 42, 102 -> panel
     hz_rot = int(cfg.get("rotation", 90))
     hz_px, hz_py = {90: (800 - 102 - 576, 42), 270: (102, 1280 - 42 - 576)}.get(hz_rot, (42, 102))
@@ -801,6 +857,7 @@ def cmd_build(a):
     # deck.yaml layout: desk (default) = one screen, PC section on top + Job updates & Home below, no tabs;
     #                   tabs = the older Home | PC | Music screens with nav buttons
     desk = pc_dynamic and str(cfg.get("layout", "desk")).lower() != "tabs"
+    orbit_art = desk and cfg.get("orbit_wallpaper", True) and (HERE / deck_designs.ORBIT_ART).is_file()   # 2 MB of flash
 
     # every deck.yaml page becomes a section on one of two swipeable screens:
     #   left = Home Assistant (all rooms, scrolls), right = PC (pages whose tiles are pc: shortcuts)
@@ -825,6 +882,9 @@ def cmd_build(a):
               "volume-low", "close", "brightness-6", "lightbulb-off-outline", "music", "lightbulb", "dots-horizontal",
               "weather-sunny"]:
         icon_glyphs.add(glyph(g))
+
+    if public:
+        icon_glyphs.update(glyph(g) for g in deck_public.ICONS)
 
     text_sensors, globals_, nav_buttons = [], [], []
     sections = []
@@ -1192,6 +1252,8 @@ def cmd_build(a):
                                              "on_long_press": [{"script.execute": "pc_panel_open"}]}}]}}]
         text_chars.update("WorkGameFunauto: in frontDefaultEverythingfirstpinned · tap Default for auto")
 
+    if desk:
+        mode_bar[0]["obj"]["widgets"].extend(deck_designs.shortcuts(glyph, music_on))
     ha_secs = [x for x in sections if not x["pc"]]
     pc_secs = [x for x in sections if x["pc"]]
     if pc_dynamic:
@@ -1302,6 +1364,15 @@ def cmd_build(a):
                                     {"label": {"text": "Playlists", "text_font": "font_lg", "text_color": Raw(C_TEXT), "x": 748, "y": 106}},
                                     {"label": {"id": "mpl_hint", "text": "Add playlists in SmartDeck Editor on the PC",
                                                "text_font": "font_sm", "text_color": Raw(C_MUTED), "x": 710, "y": 172}},
+                                    *([{"button": {   # the desk has no tabs: this is the visible way back (or swipe right)
+                                        "id": "mu_home", "x": 1108, "y": 98, "width": 144, "height": 54, "radius": 27, "pad_all": 0,
+                                        "styles": "glass_btn",
+                                        "layout": {"type": "FLEX", "flex_flow": "ROW", "flex_align_main": "CENTER",
+                                                   "flex_align_cross": "CENTER", "flex_align_track": "CENTER", "pad_column": 10},
+                                        "widgets": [{"label": {"text": glyph("home"), "text_font": "icon_chip"}},
+                                                    {"label": {"text": "Home", "text_font": "font_chip"}}],
+                                        "on_click": [{"lvgl.tileview.select": {"id": "main_tv", "tile_id": "scr_pc", "animated": False}},
+                                                     {"script.execute": {"id": "nav_select", "page": 0}}]}}] if desk else []),
                                     *pl_btns]}]
     DESK_PC_GRID_H = 328            # two rows of PC buttons; more rows scroll inside the section
     PC_NAV = 0 if desk else 1       # nav index of the PC screen (desk has no Home screen)
@@ -1359,6 +1430,8 @@ def cmd_build(a):
             ]}}
 
     def desk_screen():
+        icon_glyphs.update(glyph(g) for g in ("play", "pause", "skip-next", "skip-previous"))
+        extra = deck_designs.extra_widgets(cfg, glyph, music_on, jobmail_on)
         home = sorted((w for sec in ha_secs for w in sec["widgets"]), key=lambda w: desk_rank.get(w["button"]["id"], (8, 0)))
         grid = lambda gid, w, h, gap, kids: {"obj": {
             "id": gid, "width": w, "height": h, "bg_opa": "TRANSP", "border_width": 0, "radius": 0, "pad_all": 0,
@@ -1367,21 +1440,24 @@ def cmd_build(a):
                        "pad_row": gap, "pad_column": gap},
             "widgets": kids}}
         return [
+            *([{"image": {"id": "ds_orbit", "src": "ds_wallpaper", "hidden": True, "clickable": False,
+                          "x": 0, "y": 0, "ignore_layout": True}}] if orbit_art else []),
+            *extra,
             {"obj": {"id": "desk_pc", "x": DESK_X, "y": 96, "width": DESK_W, "height": 400, "bg_opa": "TRANSP",
                      "border_width": 0, "radius": 0, "pad_all": 0, "scrollable": False,
                      "layout": {"type": "FLEX", "flex_flow": "COLUMN", "flex_align_main": "START",
                                 "flex_align_cross": "START", "pad_row": 12},
                      "widgets": mode_bar + [grid("desk_pc_grid", DESK_W, DESK_PC_GRID_H, DESK_GAP,
                                                  pc_secs[0]["widgets"] if pc_secs else [])]}},
-            # his feet are at y 160, the top edge of the tiles (128 x 104 = HzPeek); tap = the full screen
-            *([{"canvas": {"id": "hz_peek", "x": 836, "y": 56, "width": 128, "height": 104, "transparent": True, "clickable": True,
+            # The Pulse canvas is rendered at native resolution. Other layouts scale it down.
+            *([{"canvas": {"id": "hz_peek", "x": 772, "y": 4, "width": 256, "height": 208, "hidden": True, "transparent": True, "clickable": True,
                            "on_click": [{"script.execute": "hz_open"}]}}] if buddy_peek else []),
             {"obj": {"id": "desk_home", "x": DESK_X, "y": 512, "width": DESK_W, "height": DESK_BOTTOM_H, "bg_opa": "TRANSP",
                      "border_width": 0, "radius": 0, "pad_all": 0, "scrollable": False,
                      "layout": {"type": "FLEX", "flex_flow": "ROW", "flex_align_main": "START",
                                 "flex_align_cross": "START", "pad_column": 16},
                      "widgets": ([jobs_card()] if jobmail_on else []) + [
-                         grid("desk_home_grid", DESK_HOME_W, DESK_BOTTOM_H, DESK_TILE_GAP, home or [
+                         grid("desk_home_grid", DESK_HOME_W, DESK_BOTTOM_H, DESK_TILE_GAP, (deck_public.home_tiles(DESK_TILE_W, DESK_TILE_H) if public else home) or [
                              {"label": {"text": "No Home Assistant devices yet - run:  python deckgen.py import ...",
                                         "text_font": "font_sm", "text_color": Raw(C_MUTED)}}])]}},
         ]
@@ -1511,6 +1587,8 @@ def cmd_build(a):
         }})
     nav_select_lambda = "\n".join(
         f"lv_obj_set_state(id(nav_{k}), LV_STATE_CHECKED, page == {k});" for k in range(nav_count))
+    if desk:
+        nav_select_lambda += "\nlv_obj_set_hidden(id(status_bar), id(ds_layout) == 3 && page == 0);"
 
     def chip(cid, children, clickable=False, on_click=None):
         o = {"id": cid, "styles": "glass_chip", "height": 52, "width": "SIZE_CONTENT", "clickable": clickable,
@@ -1949,6 +2027,15 @@ def cmd_build(a):
                                         "on_click": [{"lambda": 'deck_net_send(DECK_NET_VOL, 0, "/air/mute", true);'}]}},
                         ]}}
 
+    def boot_cover():
+        """Plain start screen until the PC sent the saved layout and theme (else the built-in Desk look shows first).
+        No PC after 20 s: it goes away, so the Home Assistant tiles can be used."""
+        text_chars.update("Starting…")
+        return {"obj": {"id": "boot_ov", "width": Raw("100%"), "height": Raw("100%"), "radius": 0, "border_width": 0,
+                        "bg_color": Raw("0x05070C"), "bg_opa": "COVER", "text_color": Raw(C_TEXT), "scrollable": False,
+                        "scrollbar_mode": "OFF", "clickable": True,
+                        "widgets": [{"label": {"text": "Starting…", "text_font": "font_lg", "align": "CENTER"}}]}}
+
     def ota_screen():
         """Full-screen 'System update' while new firmware is being installed (see OTA_SHOW)."""
         return {"obj": {"id": "ota_ov", "hidden": True, "width": Raw("100%"), "height": Raw("100%"), "radius": 0, "border_width": 0,
@@ -2000,18 +2087,17 @@ def cmd_build(a):
                                   "widgets": [{"label": {"id": "hz_say", "text": "", "text_font": "font_lg", "text_color": Raw("0xF1F5F9"),
                                                          "width": 488, "long_mode": "WRAP", "align": "LEFT_MID"}}]}},
                          *[row(k) for k in range(HZ_ROWS)]]}},
-            # talk to Claude or to Home Assistant, both through the PC's microphone (pc_agent.py: talk); Send and Cancel serve both
+            # talk to Home Assistant through the PC's microphone (pc_agent.py: talk)
             *[{"button": {"id": i, "x": x, "y": 690, "height": 68, "width": wd, "radius": 34, "shadow_width": 0, "pad_all": 0, "hidden": True,
                           "bg_color": Raw(bg), "bg_opa": "COVER", "border_width": 1, "border_color": Raw(bd), "border_opa": "COVER",
                           "layout": {"type": "FLEX", "flex_flow": "ROW", "flex_align_main": "CENTER", "flex_align_cross": "CENTER",
                                      "flex_align_track": "CENTER", "pad_column": 12},
                           "widgets": [*([{"label": {"text": glyph(ic), "text_font": "icon_chip", "text_color": Raw(fg)}}] if ic else []),
                                       {"label": {"text": txt, "text_font": "font_chip", "text_color": Raw(fg)}}],
-                          "on_click": [{"lambda": f"id(tk_s) = {st}; id(tk_ms) = millis(); " + (f"id(tk_w) = {int(cmd == 'home/start')}; id(tk_t).clear(); id(tk_h).clear(); " if st == 1 else "") +
+                          "on_click": [{"lambda": f"id(tk_s) = id(tk_n) = {st}; id(tk_ms) = millis(); " + (f"id(tk_w) = {int(cmd == 'home/start')}; id(tk_t).clear(); id(tk_h).clear(); " if st == 1 else "") +
                                                   f"id(hz_show)->execute(); deck_net_send(DECK_NET_VOL, 0, \"/buddy/{cmd}\", true);"}]}}
               for i, x, wd, bg, bd, fg, txt, ic, st, cmd in (
-                  ("hz_tk", 676, 250, "0x2A220C", "0x5C4A14", "0xFFD43B", "Talk to Claude", "microphone", 1, "talk/start"),
-                  ("hz_tkh", 942, 230, "0x0B2622", "0x1B5A50", "0x5EEAD4", "Talk to Home", "home", 1, "home/start"),
+                  ("hz_tkh", 676, 230, "0x0B2622", "0x1B5A50", "0x5EEAD4", "Talk to Home", "home", 1, "home/start"),
                   ("hz_tks", 676, 160, "0x2DD4BF", "0x2DD4BF", "0x04201E", "Send", "microphone", 3, "talk/send"),
                   ("hz_tkc", 852, 136, "0x15181F", "0x2B303B", "0xE5E7EB", "Cancel", "", 0, "talk/cancel"))],
             {"label": {"id": "ic_info", "text": "", "text_font": "font_xs", "hidden": True}},
@@ -2428,6 +2514,8 @@ def cmd_build(a):
              ifont("icon_chip", 28), ifont("icon_nav", 30), ifont("icon_tile", 36), ifont("icon_md", 40),
              ifont("icon_lg", 72)] + ([tfont("font_title", 40, 600)] if music_on else []) +             ([ifont("icon_xl", 52)] if pc_dynamic else [])   # "Large" icons on PC tiles
     if desk:                        # mockup text sizes
+        fonts.append({"file": fsrc(mono_family or font_family, 600), "id": "ds_digits", "size": 78,
+                      "bpp": 4, "glyphs": ["0123456789:-"]})
         fonts += [tfont("font_tile", 16, 500), tfont("font_t14", 14), tfont("font_clk", 46, 600, mono_family), ifont("icon_s", 20)]
     fonts += fonts_he
     fonts.append({"file": fsrc(mono_family or font_family, 600), "id": "font_huge", "size": 148 if buddy else 190, "bpp": 4, "glyphs": ["0123456789:"]})
@@ -2659,11 +2747,13 @@ def cmd_build(a):
                "      id(hz_w).push_back(std::string(w[1] | \"\")); id(hz_w).push_back(std::string(w[2] | \"\"));\n"
                "    }\n"
                "    int tk = hz[\"tk\"] | 0;   // talking: 1 opening 2 listening 3 sending 4 done 5 didn't work\n"
-               "    if (tk != id(tk_s) && millis() - id(tk_ms) > 2500) { if (tk == 2) id(tk_ms) = millis() - 2501; id(tk_s) = tk; }\n"
+               "    id(tk_n) = tk;   // the PC sends each state once: what comes too soon after a tap is used later (BUDDY_TICK)\n"
+               "    if (tk != id(tk_s) && (millis() - id(tk_ms) > 2500 || (id(tk_s) == 1 && tk == 2))) { if (tk == 2) id(tk_ms) = millis() - 2501; id(tk_s) = tk; }\n"
                "    if (tk) id(tk_w) = hz[\"tw\"] | 0;   // 0 Claude 1 Home Assistant\n"
                "    id(tk_t) = std::string(hz[\"tt\"] | \"\"); id(tk_h) = std::string(hz[\"th\"] | \"\");\n"
                "    int k = hz[\"k\"] | 0;   // the PC starts speaking about a second from now\n"
-               "    if (k != id(hz_k)) { id(hz_k) = k; if (k > 0) id(hz_talk) = (millis() + 900 + (uint32_t) (hz[\"t\"] | 0)) | 1; }\n"
+               "    if (k != id(hz_k)) { id(hz_k) = k; uint32_t duration = hz[\"t\"] | 0;\n"
+               "      id(hz_talk) = k > 0 && duration ? ((millis() + 450 + duration) | 1u) : 0; }\n"
                "    int g = hz[\"g\"] | 0;   // good morning: come forward now, once per greeting\n"
                "    if (g > 0 && g != id(hz_g)) { id(hz_g) = g; " + ("if (lv_obj_has_flag(id(ivp_panel), LV_OBJ_FLAG_HIDDEN)) " if jobmail_on else "") + "id(hz_greet)->execute(); }\n"
                "    else " + ("" if buddy_peek else "if (!lv_obj_has_flag(id(idle_clk), LV_OBJ_FLAG_HIDDEN)) ") + "id(hz_show)->execute();\n"
@@ -2740,7 +2830,7 @@ def cmd_build(a):
             "if (cols < 2 || cols > 8) cols = 6;\n"
             "if (rows < 1 || rows > 4) rows = 3;\n"
             "if (isz < 0 || isz > 2) isz = 1;\n"
-            + (f"int vr = rows < 2 ? rows : 2, gw = ({DESK_W} - (cols - 1) * {DESK_GAP}) / cols, gh = ({DESK_PC_GRID_H} - (vr - 1) * {DESK_GAP}) / vr;\n"
+            + (deck_designs.layout_code(jobmail_on, music_on, buddy_peek, orbit_art, JC_ROWS)
                if desk else "int gw = (1224 - (cols - 1) * 18) / cols, gh = (600 - (rows - 1) * 18) / rows;\n")
             + ("static const int CHIP[3] = {34, 42, 48};   // desk: just the icon, no circle\n" if desk else
                "static const int CHIP[3] = {60, 76, 100};\n") +
@@ -2784,7 +2874,7 @@ def cmd_build(a):
             "  lv_label_set_text(ic[i], o[\"g\"] | \"\");\n"
             "  { const char *k = o[\"k\"] | \"\"; if (k[0] == '#') { lv_obj_set_style_text_color(ic[i], deck_icon_color(k), 0);\n"
             "      lv_obj_set_style_bg_color(dt[i], deck_icon_color(k), 0); } }\n"
-            + ("" if desk else "  lv_obj_set_hidden(dt[i], w != 0);\n") +
+            + (deck_designs.KEY_STYLE if desk else "  lv_obj_set_hidden(dt[i], w != 0);\n") +
             "  lv_obj_set_state(btn[i], LV_STATE_CHECKED, false); lv_obj_set_state(chip[i], LV_STATE_CHECKED, false);\n"
             "  lv_obj_set_state(sb[i], LV_STATE_CHECKED, false);\n"
             "  if (w == 0) {   // button: icon chip + name, centred\n"
@@ -2835,7 +2925,8 @@ def cmd_build(a):
             "  }\n"
             "  lv_obj_set_hidden(btn[i], false);\n"
             "}\n"
-            "}   // tiles\n" + widget_vals + "deck_where = \"\";\n")
+            + ("lv_obj_set_hidden(id(boot_ov), true);\n" if desk else "") +
+            "}   // tiles\n" + widget_vals + (deck_designs.live_values(music_on, jobmail_on) if desk else "") + "deck_where = \"\";\n")
         run_result = decl + (
             "int s = id(pc_slot);\n"
             "if (id(pc_wtype)[s]) {   // widget: the reply may carry fresh now-playing info\n"
@@ -2928,6 +3019,7 @@ def cmd_build(a):
                         "then": [{"script.execute": "pc_reconnect"}]}}]},
             {"id": "pc_fetch", "then": [{"lambda":
                 f'deck_net_send(DECK_NET_LAYOUT, 0, str_sprintf("{base}/layout?v=%d&m=%d&h=%d", id(pc_ver), id(mu_ver), api::global_api_server->is_connected(true) ? 1 : 0)'
+                + (' + std::string("&ui=1&screen=") + (id(ds_layout)==3 ? "pulse" : id(ds_layout)==2 ? "relay" : id(ds_layout)==1 ? "orbit" : "desk")' if desk else '')
                 + (' + (id(hz_perf).empty() ? std::string() : "&f=" + id(hz_perf)), false); id(hz_perf).clear();' if buddy else ', false);')}]},
             {"id": "pc_run", "mode": "queued", "parameters": {"slot": "int"}, "then": [{"if": {
                 "condition": {"lambda": "return slot >= 0 && slot < %d && id(pc_vpop)[slot];" % PC_SLOTS},
@@ -3026,6 +3118,7 @@ def cmd_build(a):
     # instant page flips: the tileview no longer follows the finger; a left/right swipe selects the next tile
     SWIPE = (
         "lv_obj_remove_flag(id(main_tv), LV_OBJ_FLAG_SCROLLABLE);\n"
+        "lv_obj_remove_flag(id(main_tv), LV_OBJ_FLAG_GESTURE_BUBBLE);   // else LVGL hands the swipe to the page, not to us\n"
         "lv_obj_add_event_cb(id(main_tv), [](lv_event_t *e) {\n"
         "  lv_dir_t d = lv_indev_get_gesture_dir(lv_indev_active());\n"
         "  if (d != LV_DIR_LEFT && d != LV_DIR_RIGHT) return;\n"
@@ -3075,6 +3168,7 @@ def cmd_build(a):
     ]
     SHADE_GESTURE = (
         "lv_obj_add_flag(id(status_bar), LV_OBJ_FLAG_CLICKABLE);\n"
+        "for (lv_obj_t *o : {id(status_bar), id(shade)}) lv_obj_remove_flag(o, LV_OBJ_FLAG_GESTURE_BUBBLE);\n"
         "lv_obj_add_event_cb(id(status_bar), [](lv_event_t *e) {   // swipe down on the top bar -> status shade\n"
         "  if (lv_indev_get_gesture_dir(lv_indev_active()) != LV_DIR_BOTTOM) return;\n"
         "  lv_indev_wait_release(lv_indev_active()); id(shade_open)->execute();\n"
@@ -3090,6 +3184,10 @@ def cmd_build(a):
         "  static uint32_t last = 0;\n"
         + ("  if (id(tk_s) > 0 && id(tk_s) < 4) return;   // he is listening: only his buttons count\n" if buddy else "") +
         "  lv_event_code_t c = lv_event_get_code(e); int m = id(clock_wake); bool wake = false;\n"
+        + ("  if (id(hz_man) && id(tk_s) == 0 && (c == LV_EVENT_CLICKED || c == LV_EVENT_SHORT_CLICKED)) {   // his face (42, 102, 576 x 576): talk\n"
+           "    lv_point_t p; lv_indev_get_point(lv_indev_active(), &p);\n"
+           "    if (p.x >= 42 && p.x < 618 && p.y >= 102 && p.y < 678) { if (c == LV_EVENT_CLICKED) id(hz_home)->execute(); return; }\n"
+           "  }\n" if buddy else "") +
         "  if (c == LV_EVENT_CLICKED) wake = m == 0;\n"
         "  else if (c == LV_EVENT_SHORT_CLICKED && m == 1) { uint32_t n = lv_tick_get(); wake = n - last < 500; last = n; }\n"
         "  else if (c == LV_EVENT_LONG_PRESSED) wake = m == 2;\n"
@@ -3122,7 +3220,7 @@ def cmd_build(a):
     if buddy:
         text_chars.update(buddy)
         text_chars.update("Talk to Claude Send Cancel Opening Claude... I'm listening. What should we do next? Sending it to Claude... Mic On 0:00"
-                          "Talk to Home Connecting to Home Assistant... What should I do at home? One moment... You")
+                          "Talk to Home Wait a moment... Talk now. I'm listening. One moment... You")
         text_chars.update("Good morning! All done. Have a good one. I lost your Wi-Fi. Trying to reconnect. Napping until your PC answers. I can't reach the agent on your PC. Agent not answering'?()%°0123456789:ZzDoorlockedunlockedPCisoffHome·")
         vis = lambda i, c: f"lv_obj_set_hidden(id({i}), !({c}));\n"
         ln = lock_n[0][0] if lock_n else None
@@ -3147,21 +3245,20 @@ def cmd_build(a):
                 "int tk = id(tk_s);\n"
                 "if (tk > 0) {   // talking to Claude (0) or Home Assistant (1)\n"
                 "  static const char *T[2][4] = {{\"\", \"Opening Claude...\", \"I'm listening. What should we do next?\", \"Sending it to Claude...\"},\n"
-                "                               {\"\", \"Connecting to Home Assistant...\", \"I'm listening. What should I do at home?\", \"One moment...\"}};\n"
+                "                               {\"\", \"Wait a moment...\", \"Talk now. I'm listening.\", \"One moment...\"}};\n"
                 "  bool home = id(tk_w) == 1;\n"
                 "  m = tk == 4 ? 4 : tk == 5 ? 9 : 10; say = tk > 3 || (home && tk < 3 && !id(tk_t).empty()) ? id(tk_t) : std::string(T[home][tk]); w.clear();\n"
                 "  if (tk == 2) { int sec = (int) ((millis() - id(tk_ms)) / 1000); std::string pc = deck_pc_name(id(pc_sel));\n"
                 "    w = {\"2\", \"Mic\", str_sprintf(\"On \\u00B7 %d:%02d\", sec / 60, sec % 60), \"0\", \"To\", home ? std::string(\"Home Assistant\") : \"Claude on \" + (pc.empty() ? std::string(\"your PC\") : pc)}; }\n"
                 "  if (home && tk > 2 && !id(tk_h).empty()) w = {\"0\", \"You\", id(tk_h)};\n"
                 "}\n"
-                "lv_obj_set_hidden(id(hz_tk), tk != 0 || bad == 1 || bad >= 3 || m == 3);\n"
                 "lv_obj_set_hidden(id(hz_tkh), tk != 0 || bad != 0 || m == 3);\n"
                 "lv_obj_set_hidden(id(hz_tks), tk != 2); lv_obj_set_hidden(id(hz_tkc), tk != 2);\n"
                 "lv_obj_set_hidden(id(ic_hint), tk > 0 && tk < 4);\n"
                 "static const uint32_t DOT[4] = {0x34D399, 0xFBBF24, 0xF87171, 0xA5B4FC};\n"
                 "static const uint32_t BUB[11] = {0x241C08, 0x2A1705, 0x0A1D2C, 0x15162E, 0x14230F, 0x24140F, 0x201908, 0x2A0F12, 0x241C08, 0x2A0F12, 0x0B2622};\n"
                 "id(hz_face) = m;\n"
-                "lv_obj_set_style_bg_color(id(hz_bubble), lv_color_hex(BUB[m]), 0);\n"
+                "lv_obj_set_style_bg_color(id(hz_bubble), lv_color_hex(tk == 2 ? 0x0F6B5C : BUB[m]), 0);   // bright while he listens\n"
                 "lv_obj_set_hidden(id(hz_mute), id(hz_v) == 0);\n"
                 "deck_set_text(id(hz_mute_i), id(hz_v) == 2 ? \"" + glyph("volume-off") + "\" : \"" + glyph("volume-high") + "\");\n"
                 "lv_obj_set_style_text_color(id(hz_mute_i), lv_color_hex(id(hz_v) == 2 ? 0xF87171 : 0x8A93A6), 0);\n"
@@ -3182,13 +3279,12 @@ def cmd_build(a):
                 "if (m == 3 && t0 - last < 280 && was == m) return;          // asleep: slow and cheap\n"
                 "if (t0 - last < std::max<uint32_t>(32, slow)) return;     // 30 a second at most\n"
                 "const int N = HzArt::N;\n"
-                "if (art.px == nullptr || art.w == nullptr) {\n"
+                "if (art.px == nullptr || art.bg == nullptr) {\n"
                 "  static uint32_t tried = 0; if (tried && t0 - tried < 10000) return; tried = t0 | 1;\n"
                 "  RAMAllocator<uint16_t> al; if (art.bg == nullptr) art.bg = al.allocate(N * N);\n"
                 "  // the DMA needs whole 64-byte cache lines\n"
                 "  if (art.bg != nullptr && art.px == nullptr) { uint8_t *p = (uint8_t *) al.allocate(N * N + 32); if (p) art.px = (uint16_t *) (((uintptr_t) p + 63) & ~(uintptr_t) 63); }\n"
-                "  if (art.w == nullptr) { RAMAllocator<HzArt::Work> wa; art.w = wa.allocate(1); }\n"
-                "  if (art.px == nullptr || art.w == nullptr) return;\n"
+                "  if (art.px == nullptr || art.bg == nullptr) return;\n"
                 f"  art.turn({hz_rot});\n"
                 "}\n"
                 "// blink now and then, a wink or a big smile sometimes, a short dance about twice a minute\n"
@@ -3201,9 +3297,12 @@ def cmd_build(a):
                 "}\n"
                 "if ((int32_t) (t0 - next_dance) >= 0) { dance_end = t0 + 7000; next_dance = t0 + 28000 + random_uint32() % 12000; }\n"
                 "bool dance = MOVE && !talk && (m == 5 || m == 4 || (m == 0 && (int32_t) (dance_end - t0) > 0));\n"
-                "if (!MOVE && !talk && m == was && face == wasf) return;     // standing still: draw only what changes\n"
+                "HzActivity activity = hz_activity(id(tk_s), talk);\n"
+                "static int last_action = -1;\n"
+                "if (!MOVE && !talk && m == was && face == wasf && activity == last_action && t0-last<500) return;\n"
+                "last_action = activity;\n"
                 "float dt = last ? (t0 - last) / 1000.0f : 0.1f; last = t0;\n"
-                "art.draw(m, !MOVE && m != was ? 5.0f : dt > 0.3f ? 0.3f : dt, face, talk, dance);\n"
+                f"art.draw(m, MOVE || talk ? dt : 0.f, face, activity, dance, {'id(ds_ribbon)' if desk else '0u'});\n"
                 "was = m; wasf = talk ? -1 : face;\n"
                 "uint32_t t1 = millis();\n"
                 f"id(panel).draw_pixels_at({hz_px}, {hz_py}, N, N, (const uint8_t *) art.px, display::COLOR_BITNESS_565, false);\n"
@@ -3216,11 +3315,13 @@ def cmd_build(a):
                 "    (unsigned) (sum_draw / 150), (unsigned) (sum_push / 150)); busy = 0; fps_t = t0; sum_draw = sum_push = 0; }\n"}]},
             *([{"id": "hz_peek_draw", "then": [{"lambda":
                 "static HzPeek *pk = nullptr; static uint32_t last = 0, look_at = 0, blink_at = 0, blink_end = 0, pop_at = 0, pop_end = 0;\n"
-                "static float up = 0, look = 0, look_to = 0; static int was = -1;\n"
+                "static float look = 0, look_to = 0; static int was = -1, last_action = -1; static uint32_t last_color = 0;\n"
                 "uint32_t t = millis(); int m = id(hz_face) == 8 ? 0 : id(hz_face);\n"
-                "bool moving = up > 0.02f || fabsf(look_to - look) > 0.05f || blink_end;\n"
+                "if (id(hz_talk) && (int32_t)(t-id(hz_talk)) > 0) id(hz_talk) = 0;\n"
+                "HzActivity activity = hz_activity(id(tk_s), id(hz_talk) != 0);\n"
+                "bool moving = activity != HZ_READY || fabsf(look_to - look) > 0.05f || blink_end;\n"
                 f"const bool MOVE = {'true' if buddy_move else 'false'};\n"
-                "if (!MOVE && m == was) return;\n"
+                "if (!MOVE && m == was && last_action == activity && last_color == id(ds_ribbon) && !id(hz_talk)) return;\n"
                 "if (t - last < (moving ? 45u : m == 3 ? 400u : 110u) && m == was) return;\n"
                 "lv_draw_buf_t *db = lv_canvas_get_draw_buf(id(hz_peek));\n"
                 "if (db == nullptr || db->data == nullptr || db->header.stride != HzPeek::W * 4) return;\n"
@@ -3234,14 +3335,19 @@ def cmd_build(a):
                 "if ((int32_t) (t - pop_at) >= 0) { if (calm && !id(md_game)) pop_end = t + 2300; pop_at = t + 40000 + random_uint32() % 40000; }\n"
                 "bool pop = (int32_t) (pop_end - t) > 0 && pop_end;\n"
                 "bool dance = MOVE && !id(md_game) && (pop || m == 5);\n"
-                "float to = !MOVE ? 0 : pop ? 1 : m == 5 && !id(md_game) ? 0.65f : m == 9 || m == 7 ? 0.25f : 0;\n"
-                "up += (to - up) * std::min(1.0f, dt * 9); if (to == 0 && up < 0.02f) up = 0;\n"
                 "look += ((m == 3 || pop ? 0 : look_to) - look) * std::min(1.0f, dt * 10);\n"
-                "pk->draw((uint32_t *) db->data, m, dt, up, look, blink_end != 0, dance);\n"
+                "last_action = activity; last_color = id(ds_ribbon);\n"
+                "pk->draw((uint32_t *) db->data, m, MOVE || id(hz_talk) ? dt : 0.f, MOVE ? look : 0.f, MOVE && blink_end != 0, dance, last_color, activity);\n"
                 "lv_obj_invalidate(id(hz_peek));\n"}]}] if buddy_peek else []),
             # the buddy button: show him now, at the normal brightness; he dims after clock_after like he always does
             {"id": "hz_open", "then": [{"lambda":
-                "id(hz_man) = true; lv_display_trigger_activity(NULL); id(idle_fill)->execute(); lv_obj_set_hidden(id(idle_clk), false);"}]},
+                "id(hz_man) = true; lv_display_trigger_activity(NULL); id(idle_fill)->execute(); lv_obj_set_hidden(id(idle_clk), false);"},
+                {"script.execute": "hz_home"}]},
+            # tap on his face = the "Talk to Home" button (not when something is wrong or the PC is locked)
+            {"id": "hz_home", "then": [{"lambda":
+                "if (id(tk_s) != 0 || id(hz_bad) != 0 || id(hz_m) == 3) return;\n"
+                "id(tk_s) = id(tk_n) = 1; id(tk_ms) = millis(); id(tk_w) = 1; id(tk_t).clear(); id(tk_h).clear();\n"
+                "id(hz_show)->execute(); deck_net_send(DECK_NET_VOL, 0, \"/buddy/home/start\", true);"}]},
             # good morning: wake the screen, close whatever is open and show the plan; back to the buttons after 2 minutes
             {"id": "hz_greet", "then": [
                 {"lambda": "for (auto *o : {" + ", ".join(f"id({x})" for x in popup_ids) + "}) lv_obj_set_hidden(o, true);"},
@@ -3250,10 +3356,11 @@ def cmd_build(a):
         ]
         # once a second: is a connection lost (after a grace time)? + the end of the good morning screen
         BUDDY_TICK = (
+            "\nif (id(tk_n) != id(tk_s) && millis() - id(tk_ms) > 2500) { if (id(tk_n) == 2) id(tk_ms) = millis() - 2501; id(tk_s) = id(tk_n); id(hz_show)->execute(); }"
             "\nif (id(tk_s) > 0) {   // talking: stay awake, follow the PC closely; never hang here if it goes away\n"
             "  lv_display_trigger_activity(NULL); id(pc_fetch)->execute();\n"
             "  if (id(tk_s) == 2) id(hz_show)->execute();\n"
-            "  if (millis() - id(pc_ok_ms) > 20000 || millis() - id(tk_ms) > 160000) { id(tk_s) = 0; id(hz_show)->execute(); }\n"
+            "  if (millis() - id(pc_ok_ms) > 20000 || millis() - id(tk_ms) > 160000) { id(tk_s) = id(tk_n) = 0; id(hz_show)->execute(); }\n"
             "}\n"
             "{ bool vis = !lv_obj_has_flag(id(idle_clk), LV_OBJ_FLAG_HIDDEN) && id(screen_state) < 2;\n"
             "  if (!vis) { id(hz_man) = false; if (id(hz_t)) id(hz_t) = 0; }\n"
@@ -3304,7 +3411,7 @@ def cmd_build(a):
         "substitutions": {"name": cfg["name"], "friendly_name": cfg["friendly_name"],
                           "panel_model": cfg["panel_model"], "rotation": str(cfg["rotation"]),
                           **({"pc_token": Secret("pc_token")} if pc_dynamic else {})},
-        "esphome": {"name": "${name}", "friendly_name": "${friendly_name}", "includes": ["deck_helpers.h", "deck_lvgl.h", "deck_crumb.h", "deck_net.h"] + (["deck_buddy.h"] if buddy else []),
+        "esphome": {"name": "${name}", "friendly_name": "${friendly_name}", "includes": ["deck_helpers.h", "deck_lvgl.h", "deck_crumb.h", "deck_net.h"] + ([".cache/ceramic_shell.h", "deck_buddy.h"] if buddy else []),
                     "on_boot": [{"priority": -100, "then": [
                         {"lambda": "".join(f"const_cast<lv_font_t *>(id({a})->get_lv_font())->fallback = id({b})->get_lv_font();\n"
                                            for a, b in he_fonts) + "deck_crumb_start(); deck_perf_start();\n" + SWIPE + "\n" + SHADE_GESTURE + "\n" + (' deck_net_start("${pc_token}");\n deck_net_set_host(id(pc_ip) ? deck_net_ip_str(id(pc_ip)) : std::string('
@@ -3346,6 +3453,7 @@ def cmd_build(a):
                        {"id": "hz_v", "type": "int", "initial_value": "0"}, {"id": "hz_k", "type": "int", "initial_value": "0"},
                        {"id": "hz_talk", "type": "uint32_t", "initial_value": "0"}, {"id": "hz_bad", "type": "int", "initial_value": "0"},
                        {"id": "hz_man", "type": "bool", "initial_value": "false"}, {"id": "tk_s", "type": "int", "initial_value": "0"},
+                       {"id": "tk_n", "type": "int", "initial_value": "0"},
                        {"id": "tk_ms", "type": "uint32_t", "initial_value": "0"}, {"id": "tk_t", "type": "std::string", "initial_value": '""'},
                        {"id": "tk_w", "type": "int", "initial_value": "0"}, {"id": "tk_h", "type": "std::string", "initial_value": '""'}, {"id": "hz_perf", "type": "std::string", "initial_value": '""'}] if buddy else []),
                     {"id": "clock_after", "type": "int", "restore_value": True, "initial_value": str(idle_secs(idle.get("clock_after", "5min")))},
@@ -3361,6 +3469,8 @@ def cmd_build(a):
                     {"id": "clim_entity", "type": "std::string", "initial_value": '""'},
                     {"id": "clim_set", "type": "float", "initial_value": "24"},
                     {"id": "clim_step", "type": "float", "initial_value": "1"},
+                    *([{"id": "ds_layout", "type": "int", "initial_value": "0"},
+                       {"id": "ds_ribbon", "type": "uint32_t", "initial_value": "0"}] if desk else []),
                     *([{"id": "pc_ver", "type": "int", "initial_value": "0"},
                        {"id": "pc_fail", "type": "int", "initial_value": "0"},
                        {"id": "pc_slot", "type": "int", "initial_value": "0"},
@@ -3494,6 +3604,8 @@ def cmd_build(a):
                 "then": [{"script.execute": "pc_fetch"}]}}]}] if pc_dynamic else []),
             {"interval": "1s", "then": [{"lambda":
                 "deck_loop_beat++;\n"
+                + ("{ static int up = 0; if (up < 20 && ++up == 20) lv_obj_set_hidden(id(boot_ov), true); }   // no PC\n"
+                   if pc_dynamic and desk else "") +
                 "{ static int shown = 0;   // no update came: don't stay on the update screen\n"
                 "  if (lv_obj_has_flag(id(ota_ov), LV_OBJ_FLAG_HIDDEN)) shown = 0;\n"
                 "  else if (++shown > 180) { shown = 0; lv_obj_set_hidden(id(ota_ov), true); } }\n"
@@ -3529,6 +3641,7 @@ def cmd_build(a):
                 "for (auto *o : {" + ", ".join(f"id({x})" for x in popup_ids if x != "dimmer") + "}) if (!lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) return;\n"
                 "id(hz_peek_draw)->execute();"}]}] if buddy_peek else []),
             {"interval": "3s", "then": [
+                *([{"lambda": deck_designs.clock_update(weather)}] if desk else []),
                 # green only while Home Assistant itself is connected (state-subscribed client), not log viewers
                 {"lambda": "lv_obj_set_style_bg_color(id(ha_dot), lv_color_hex(api::global_api_server->is_connected(true) "
                            f"? {C_OK} : {C_BAD}), 0);"},
@@ -3565,7 +3678,9 @@ def cmd_build(a):
                                    "return id(screen_state) != 0 || id(lvgl_ui).is_paused();"},
             "then": [{"script.execute": "screen_wake"}]}}]}],
         "font": fonts,
-        **({"image": [{"file": "wallpaper.png", "id": "wallpaper", "type": "RGB565"}]} if glow_bg else {}),
+        **({"image": ([{"platform": "file", "file": "wallpaper.png", "id": "wallpaper", "type": "RGB565"}] if glow_bg else []) +
+                     ([{"platform": "file", "file": deck_designs.ORBIT_ART, "id": "ds_wallpaper", "type": "RGB565", "resize": "1280x800"}]
+                      if orbit_art else [])} if glow_bg or orbit_art else {}),
         "lvgl": {
             "id": "lvgl_ui",
             "displays": ["panel"],
@@ -3604,10 +3719,12 @@ def cmd_build(a):
                 {"id": "round_btn", "bg_color": Raw("0xFFFFFF"), "bg_opa": "12%", "border_width": 0,
                  "shadow_width": 0, "text_color": Raw(C_TEXT)},
             ],
-            "top_layer": {"widgets": top_layer["widgets"] + ([air_bar()] if pc_dynamic else []) + [idle_clock(), ota_screen()]},
+            "top_layer": {"widgets": top_layer["widgets"] + ([air_bar()] if pc_dynamic else []) + ([boot_cover()] if pc_dynamic and desk else []) + [idle_clock(), ota_screen()]},
             "pages": lv_pages,
         },
     }
+    if public:
+        doc = deck_public.convert(doc, HZ_ROWS)
     out = HERE / f"{cfg['name']}.yaml"
     out.write_text(encoding="utf-8", data="# GENERATED by deckgen.py from deck.yaml - edit deck.yaml, not this file\n" +
                    yaml.dump(doc, Dumper=Dumper, sort_keys=False, allow_unicode=True, width=140))
@@ -3875,7 +3992,9 @@ def main():
     i.add_argument("--homedash-url", help="URL the panel uses for homedash routines, e.g. https://homedash.example.com")
     i.add_argument("--by-area", action="store_true", help="ignore dashboard cards, make one page per HA area")
     i.add_argument("--overwrite", action="store_true", help="reset all settings in deck.yaml, not just pages")
-    sub.add_parser("build", help="generate the ESPHome YAML from deck.yaml")
+    b = sub.add_parser("build", help="generate the ESPHome YAML from deck.yaml")
+    b.add_argument("--deck", help="another config file, e.g. package/deck.public.yaml")
+    b.add_argument("--model", help="panel_model, instead of the one in the config")
     fl = sub.add_parser("flash", help="build, compile and install on the panel (Wi-Fi, or --device COM5 for USB)")
     fl.add_argument("--device", help="COM port for USB, or the panel's address (default: <name>.local)")
     pv = sub.add_parser("preview", help="render deck.yaml as 1280x800 HTML pages (live states with --url/--token)")

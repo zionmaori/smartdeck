@@ -121,19 +121,21 @@ template:
 
 ## Hezi, the desk buddy
 
-When nobody touches the panel for a while (`idle: clock_after`), Hezi takes over the screen (or tap the small one peeking over the tiles): ribbons of light with a simple face, a big clock, what he thinks, and why.
+Tap the small Ceramic Hezi on the dashboard to see him full screen with the clock and a message. He also appears after the idle delay (`idle: clock_after`). His eyes and ear lights follow your theme unless a status below changes them.
+
+Waves beside his ears mean he is listening. A tilted head and three dots mean he is waiting for a reply. Animated bars appear on his visor when he speaks. To preview these states, open the [design gallery](http://127.0.0.1:8765/designs), tap Hezi and choose a state.
 
 | Colour and face | When |
 | --- | --- |
-| Yellow, smiling (blinks, winks, dances now and then) | all is calm |
-| Yellow, big smile, today's plan | first unlock (or logon) between 05:00 and 12:00, once a day; comes forward by itself for 2 minutes |
+| Theme colour, blinking and looking around | all is calm |
+| Smiling eyes and today's plan | first unlock or logon between 05:00 and 12:00, once a day for 2 minutes |
 | Blue, focused | an interview starts within 30 minutes |
-| Lavender, small, eyes shut | the PC is locked or off |
-| Yellow and green, big smile | a new interview invite came in |
-| Yellow and pink, singing and dancing | music is playing |
-| Orange, wobbly mouth | CPU 85%+ or GPU 82°+ |
-| Dim yellow, half-closed eyes | 2 hours at the PC without a 5 minute break, or after midnight |
-| Red, angry | Wi-Fi, Home Assistant or the PC is lost, JobMail needs you, or a door lock is open between 23:00 and 06:00 |
+| Lavender, eyes shut | the PC is locked or off |
+| Smiling eyes | a new interview invite came in |
+| Smiling eyes and moving bars | music is playing |
+| Orange lights | CPU 85%+ or GPU 82°+ |
+| Amber, half-closed eyes | 2 hours at the PC without a 5 minute break, or after midnight |
+| Red, angled eyes | Wi-Fi, Home Assistant or the PC is lost, JobMail needs you, or a door lock is open between 23:00 and 06:00 |
 
 In Game mode the panel never goes idle: no dimming, no idle screen, no switching off. The Hezi button still brings him up.
 
@@ -146,15 +148,11 @@ Next to the output you choose the voice: this computer's own (offline) or a natu
 including event and company names, is sent to Microsoft to be spoken; without internet he falls back to the computer's voice. Natural voices include Hebrew.
 With the offline voice, Hebrew events are read out only if a Hebrew voice is installed (Windows: Settings > Time & language > Speech > Add voices).
 
-**Talk to Claude (Windows).** The mic button on his screen opens a new chat in the Claude desktop app (`claude://claude.ai/new`) and holds its dictation key
-(Right Ctrl) until you tap Send or Cancel. Needs *Dictate anywhere* in Claude: Settings > Desktop app > Quick write. The app does the listening; the agent only
-presses keys, and presses Enter only when Claude is in front. It stops by itself after 2 minutes and sends nothing. Other shortcuts: set them
-in the editor, next to the voice.
-
-**Talk to Home.** The house button next to it sends what you say to Home Assistant's voice assistant (Assist), and Hezi shows and says the
+**Talk to Home.** Tap Hezi's face, or the house button on his screen, and he listens straight away. He sends what you say to Home Assistant's voice assistant (Assist), and Hezi shows and says the
 answer. The agent records the PC's microphone and streams it to Home Assistant itself (`assist_pipeline/run`), so no window or key press is
-involved. Home Assistant notices when you stop talking; **Send** ends it sooner, **Cancel** drops it. If the answer is a question, he
-listens again. It stops by itself after 30 seconds. Set it up once:
+involved. Home Assistant notices when you stop talking; **Send** ends it sooner, **Cancel** drops it. Start talking when the bubble turns
+bright green. It is a conversation: he asks "anything else?" after each command, and when he didn't understand he tells you what he heard and asks
+again (twice at most). Say "no" or "thanks", say nothing for 8 seconds, or tap Cancel to end it. He speaks the assistant's language (Hebrew or English). Set it up once:
 
 1. In Home Assistant, **Settings > Voice assistants** needs an assistant with speech-to-text. Only the devices you *expose* there can be controlled.
 2. Put `ha_url` and `ha_token` in `secrets.yaml`. They stay on the PC; the panel never gets them.
@@ -266,6 +264,25 @@ Mission Control, media, volume, mic, Claude, ChatGPT, VS Code, Slack, Spotlight)
 
 ### SmartDeck Editor
 
+Open the [local editor](http://127.0.0.1:8765/edit), choose **Panel layout** and **Theme**, then click **Save to panel**. The settings apply to every PC mode. Switching screens preserves the saved Desk grid, shortcut order and actions.
+
+| Layout | Shortcuts in view | Other controls |
+|---|---|---|
+| Desk | Two rows using the saved grid | Original header, jobs and home controls |
+| Orbit | Six columns, two rows | Orbital wallpaper, jobs and home controls |
+| Relay | Four columns, three rows | Home and jobs on the right, music below |
+| Pulse | Four columns, three rows | Hezi, clock, PC stats and music on the left |
+
+Scroll the shortcut or home area to reach more buttons. Pulse includes Mint, Amethyst, Glacier, Ember, Sakura, Volt and Carbon. The original Mint and Ember themes are still available separately. The optional **Preview design** link opens the local browser mockup with sample data. The native LVGL versions simplify the artwork, lighting and typography.
+
+Live layout changes require the desk firmware generated with `deck_designs.py`. Older firmware only applies the colors. The editor saves the selected layout as `design` in `pc_layout.json`. The agent sends it on a version change, and the panel reports the active layout on its next poll.
+
+#### Colours from SignalRGB
+
+Choose the **SignalRGB** theme and the panel follows the effect SignalRGB is showing: the strongest colour becomes the accent and tints the background. Moving effects are averaged, and the panel changes at most every 10 seconds.
+
+To set it up, copy `device/signalrgb/SmartDeck.js` to `Documents\WhirlwindFX\Plugins\SmartDeck\` and restart SignalRGB. A device named SmartDeck appears in its Layouts page. The panel takes the colours under it, so move or resize it to follow only part of the canvas. SignalRGB Pro is not needed.
+
 The editor runs at `http://localhost:8765/edit` and only answers on localhost. In it you can:
 - Drag buttons around the grid (4×2 up to 8×3), pick an icon size (S/M/L), and choose a theme.
 - Choose what each button does:
@@ -362,3 +379,27 @@ Generated, and not committed: `smartdeck.yaml`, `pc_layout.json` (your live PC b
 - Fonts: [Heebo](https://fonts.google.com/specimen/Heebo) (OFL), [Material Design Icons](https://pictogrammers.com)
   (Apache 2.0), [Simple Icons](https://simpleicons.org) (CC0, see `fonts/SimpleIcons-LICENSE.md`). Brand icons are
   trademarks of their owners.
+
+## A version for other people
+
+`package/out/SmartDeckSetup.exe` holds the PC agent, its own Python and a clean panel firmware. Nothing of yours is in it.
+Whoever runs it plugs in a Guition JC8012P4A1, installs the firmware from the page that opens, picks a Wi-Fi network on the panel and
+chooses features in the editor (**Features**): Home Assistant, Hezi and voice commands, each on or off.
+
+- `deck.public.yaml` has `public: true`. `deck_public.py` then changes the generated firmware: no Wi-Fi, keys, Home Assistant API or
+  network updates in it. It stops with an error when the code it changes is no longer there.
+- The pairing key is made on the new owner's PC and written into the firmware file right before it is installed (`deck_setup.py`).
+- Home devices come through the PC (`deck_features.py`), so they work while that PC is on. Up to 12. Choices are in `settings.json`.
+- Not in it: weather, dimmer and boiler timer popups, JobMail, Mac, updates over Wi-Fi. A new firmware goes on over USB.
+
+Build it (PowerShell for `esphome`), the first three steps once for each model:
+
+```
+python deckgen.py build --deck package/deck.public.yaml --model JC8012P4A1-V2     # and JC8012P4A1
+esphome compile smartdeck-panel.yaml
+python package/build.py firmware JC8012P4A1-V2
+python package/build.py app
+python package/build.py exe
+```
+
+The firmware contains ESPHome's GPLv3 code: whoever gets the installer may ask for the source of the firmware.

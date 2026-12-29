@@ -1,0 +1,20 @@
+# The firmware everybody can install: no names, passwords, keys or devices in it.
+# Built by package/build.py (python deckgen.py build --deck package/deck.public.yaml --model JC8012P4A1-V2)
+public: true
+name: smartdeck-panel
+friendly_name: SmartDeck
+panel_model: JC8012P4A1-V2
+rotation: 90
+grid: {columns: 5, rows: 3}
+brightness: 100
+idle: {dim_after: never, dim_brightness: 15, off_after: never, clock_after: 5min, buddy: Hezi, buddy_peek: on, buddy_motion: on}
+font: Space Grotesk
+font_mono: JetBrains Mono
+music: true
+layout: desk
+start_page: PC
+timezone: UTC
+orbit_wallpaper: false
+pc: {host: 0.0.0.0, port: 8765}      # the panel finds the PC by itself
+pages:
+- {name: PC, icon: mdi:monitor, tiles: [{name: Browser, icon: mdi:web, pc: {browser: ''}}]}

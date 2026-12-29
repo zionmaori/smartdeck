@@ -1,0 +1,10 @@
+SmartDeck
+
+The panel firmware is built with ESPHome. Its C++ runtime is licensed under the GPL version 3, so whoever receives this
+firmware may also have its complete source code: ask the person who gave you this installer.
+https://github.com/esphome/esphome/blob/dev/LICENSE
+
+LVGL: MIT. ESP-IDF: Apache 2.0. Python: PSF License (python\LICENSE.txt).
+esptool, which puts the firmware on the panel, is GPL version 2 or later and runs as a separate program.
+Material Design Icons: Apache 2.0. Simple Icons: CC0 (fonts\SimpleIcons-LICENSE.md). App logos belong to their owners.
+Space Grotesk, JetBrains Mono and Heebo: SIL Open Font License 1.1.

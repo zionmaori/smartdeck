@@ -1,6 +1,7 @@
 # firmware build (deckgen.py)
 esphome==2026.11.2   # components/ holds patched copies of this version's lvgl + mipi_dsi
 pyyaml
+resvg-py            # compile the Ceramic avatar's vector housing
 websockets          # deckgen.py import --url (live HA dashboard import) + pc_agent.py "Talk to Home"
 pillow              # wallpaper / preview rendering, if you use them
 
